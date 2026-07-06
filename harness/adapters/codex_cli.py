@@ -6,7 +6,13 @@ import subprocess
 from pathlib import Path
 from typing import Any
 
-from harness.adapters.base import AdapterError, AdapterTimeout, GaugeCaptureMixin, TurnResult
+from harness.adapters.base import (
+    AdapterError,
+    AdapterTimeout,
+    ContextExhaustion,
+    GaugeCaptureMixin,
+    TurnResult,
+)
 from harness.contracts import DriveContract
 
 
@@ -63,7 +69,12 @@ class CodexCliAdapter(GaugeCaptureMixin):
         except subprocess.TimeoutExpired as exc:
             raise AdapterTimeout(f"codex turn {turn} timed out") from exc
         if completed.returncode != 0:
-            raise AdapterError((completed.stderr or completed.stdout or "").strip())
+            blob = ((completed.stdout or "") + (completed.stderr or "")).strip()
+            # Verified live on 0.142.5: headless exec does NOT auto-compact;
+            # it hard-fails with this message at the window edge (~272k input).
+            if "context window" in blob.casefold():
+                raise ContextExhaustion(blob[-300:])
+            raise AdapterError(blob)
         return self._difference_usage(_parse_event_stream(completed.stdout))
 
     def _difference_usage(self, result: TurnResult) -> TurnResult:

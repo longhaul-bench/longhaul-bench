@@ -24,8 +24,13 @@ gauge:
 
 context_exhaustion:
   expected: built-in compaction continues the session
-  observed: "t100 pilot (2026-07-06): no compaction; per-request input peaked ~17.4k (11k baseline instructions + linear history growth)"
-  compaction_detection: 'event type or item.type containing "compact" in the JSONL stream -> compaction_observed'
+  observed: >-
+    WRONG for headless. Fishing probe (2026-07-06, 0.142.5): exec resume chain
+    does NOT auto-compact; at ~272k input (240k ok, ~316k dead) the turn fails
+    with "Codex ran out of room in the model's context window. Start a new
+    thread or clear earlier history before retrying." -> DNF (context_exhaustion).
+    t100 lean pilot never got close (peak ~17.4k/request).
+  compaction_detection: 'event type or item.type containing "compact" in the JSONL stream -> compaction_observed (never observed headless)'
 
 notes:
   - Default config; no benchmark-specific AGENTS.md hints.

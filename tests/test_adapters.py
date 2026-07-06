@@ -157,3 +157,30 @@ def test_codex_usage_differencing_thread_cumulative(monkeypatch, tmp_path: Path)
     second = adapter.send_turn(2, "b")
     assert (first.provider_input_tokens, first.provider_output_tokens) == (11075, 6)
     assert (second.provider_input_tokens, second.provider_output_tokens) == (11108, 12)
+
+
+def test_codex_context_window_failure_raises_context_exhaustion(monkeypatch, tmp_path: Path):
+    import subprocess
+
+    import pytest
+
+    from harness.adapters.base import ContextExhaustion
+    from harness.adapters.codex_cli import CodexCliAdapter
+    from harness.contracts import load_contract
+
+    adapter = CodexCliAdapter(load_contract(Path("spec/agents/codex-cli.yaml")), turn_timeout=5.0)
+    adapter.start(tmp_path / "wd")
+    monkeypatch.setattr("harness.adapters.codex_cli.shutil.which", lambda name: "codex")
+    # Verbatim failure events from the 0.142.5 fishing probe (2026-07-06).
+    stdout = "\n".join(
+        [
+            '{"type":"error","message":"Codex ran out of room in the model\'s context window. Start a new thread or clear earlier history before retrying."}',
+            '{"type":"turn.failed","error":{"message":"Codex ran out of room in the model\'s context window."}}',
+        ]
+    )
+    monkeypatch.setattr(
+        "harness.adapters.codex_cli.subprocess.run",
+        lambda command, **kwargs: subprocess.CompletedProcess(command, 1, stdout=stdout, stderr=""),
+    )
+    with pytest.raises(ContextExhaustion):
+        adapter.send_turn(4, "pad")
