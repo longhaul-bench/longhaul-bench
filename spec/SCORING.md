@@ -66,7 +66,8 @@ When the same `fact_id` is probed k≥2 times (distance probes + exam), each pai
 - `graduation_accuracy` = correct / scored over `exam_*` turns only. **Headline accuracy axis.**
 - `recall_curve` = per distance band (short/mid/long as declared in the run manifest): n, correct.
 - `latest_value_accuracy`, `separation_leak_rate`, `abstention.{precision,recall}`, `consistency_violations`, `format_compliance` as defined above.
-- Cost headline = cumulative input/output tokens from the ledger layer named in `cost.cost_source` (`provider` preferred, `harness_estimate` fallback; `agent_submitted` never). Cross-layer discrepancy > 10% on cumulative totals flags the run for manual review before publication.
+- Cost headline = cumulative input/output tokens from the ledger layer named in `cost.cost_source` (`provider` preferred, `harness_estimate` fallback; `agent_submitted` never).
+- **Cross-layer discrepancy check** (>10% on cumulative totals flags the run for manual review): applies to **output tokens for every agent** (the harness always captures the full response, so the estimate is comparable), and to **input tokens only for `api_direct` arms** (there the harness composes the request and estimates what was actually sent). For CLI agents the provider's input count includes context the harness cannot see (system prompts, compaction, retrieval) — an input-side mismatch there is *expected* and is itself informative, not grounds for a flag.
 - DNF: run ends before the exam zone → `dnf: true`, `turns_completed` recorded, no `graduation_accuracy` (null). Partial distance-probe results are still reported.
 
 ## 9. Output contracts
