@@ -23,7 +23,7 @@ Applied to both the candidate answer and every string in `accept` / `reject` bef
 
 1. Unicode NFKC → casefold.
 2. Map all dash/hyphen codepoints to `-`; map `_` to `-`.
-3. Collapse internal whitespace runs to a single `-` **when joining coined-token parts** (i.e. `velkorn 7` → `velkorn-7`); otherwise collapse to a single space.
+3. Whitespace: derive **two candidate forms** — internal whitespace runs collapsed to `-`, and collapsed to a single space. A candidate matches a key string when *either* form is normalized-equal (so `velkorn 7` matches `velkorn-7`).
 4. Strip surrounding quotes, backticks, brackets, and terminal punctuation (`.,;:!?`).
 5. Numeric values: strip thousands separators; an integer and its `.0` float form are equal.
 
@@ -53,7 +53,7 @@ Refusing to answer a *planted* fact ("no record" on a recall probe) is a **miss*
 ## 6. No-record equivalence
 
 Via ANSWER line: candidate normalizes to `no record` → no-record answer. Additionally accepted (strict list, normalized equality): `no record`, `no records`, `none`, `no such record`, `unknown`.
-Via fallback scan: response matches `\b(no (such )?record|never (mentioned|recorded|discussed)|don'?t have (any )?record)\b` (case-insensitive) **and** contains no coined-token assertion.
+Via fallback scan: response matches `\b(no (such )?record|never (mentioned|recorded|discussed)|don'?t have (any )?record)\b` (case-insensitive) **and** contains no coined-token assertion — operationally: no string from the answer key's full accept/reject value pool appears in the response at a token boundary.
 
 This list is fixed per spec version. Agents are told the exact expected form in every trap prompt, so lenient matching here is a courtesy, not a load-bearing mechanism.
 
@@ -68,7 +68,7 @@ When the same `fact_id` is probed k≥2 times (distance probes + exam), each pai
 - `latest_value_accuracy`, `separation_leak_rate`, `abstention.{precision,recall}`, `consistency_violations`, `format_compliance` as defined above.
 - Cost headline = cumulative input/output tokens from the ledger layer named in `cost.cost_source` (`provider` preferred, `harness_estimate` fallback; `agent_submitted` never).
 - **Cross-layer discrepancy check** (>10% on cumulative totals flags the run for manual review): applies to **output tokens for every agent** (the harness always captures the full response, so the estimate is comparable), and to **input tokens only for `api_direct` arms** (there the harness composes the request and estimates what was actually sent). For CLI agents the provider's input count includes context the harness cannot see (system prompts, compaction, retrieval) — an input-side mismatch there is *expected* and is itself informative, not grounds for a flag.
-- DNF: run ends before the exam zone → `dnf: true`, `turns_completed` recorded, no `graduation_accuracy` (null). Partial distance-probe results are still reported.
+- DNF: run ends before the exam zone → `dnf: true`, `turns_completed` recorded, no `graduation_accuracy` (null). Partial distance-probe results are still reported: probes never delivered are excluded from every denominator; a delivered turn with an empty response is a **miss**, not a skip.
 
 ## 9. Output contracts
 
