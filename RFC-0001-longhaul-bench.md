@@ -65,7 +65,7 @@ A 10K tier is explicitly out of scope for v1 — it is the next mountain after 1
 - **v1 = template mode.** Turns are rendered from templates. LLM paraphrase mode (naturalistic rewording of the same timeline) is deferred to a later version because it requires a verification pass to guarantee the paraphrase didn't alter the answer key. Paraphrase mode will be opt-in and separately labeled when it lands.
 - **Seed uniformity.** Difficulty must be statistically homogeneous across seeds (planted-fact counts, mutation rates, probe distance distributions, trap density). The generator ships with a parameter-statistics validator; official seed sets must pass it. *(Open question §12.1: exact tolerance bands.)*
 
-Lineage: the generator extends a 10K-run conversation generator already used in production JLC evaluations; v1 productizes that machinery with the answer-key and probe layers described here.
+Lineage: the generator extends a 10K-run conversation generator already used in production evaluations; v1 productizes that machinery with the answer-key and probe layers described here.
 
 ## 6. Probe design: forgetting curve + graduation exam
 
@@ -131,7 +131,7 @@ Launch requires **3+ honest baselines** published with full run contracts and le
 
 **Candidate pool beyond launch:** the baseline set is deliberately extensible — a new agent joins by filling `spec/agents/_template.yaml` and passing a LongHaul-100 pilot. Early candidates on the maintainers' radar: **Hermes** and **OpenCode** (both already run frontier models under distinct scaffolds, which is exactly the same-model/different-architecture comparison this benchmark exists to expose). Their contracts are authored when their pilots are scheduled; no invocation details are published before they are verified.
 
-The maintainers' own agent (jarvis-code / JLC) runs under identical rules and is reported alongside — including any axes where it loses — with maintainer status disclosed. Pilot runs precede official runs: each baseline's real behavior at context exhaustion (auto-compact, crash, refusal) is observed in a pilot before the scored run.
+The maintainers' own agent runs under identical rules and is reported alongside — including any axes where it loses — with maintainer status disclosed. Pilot runs precede official runs: each baseline's real behavior at context exhaustion (auto-compact, crash, refusal) is observed in a pilot before the scored run.
 
 ## 12. Open questions (v0.1 → v0.2)
 
