@@ -121,6 +121,13 @@ def run_harness(
             meta["turns_completed"] = completed_turns
             meta["finished_at"] = iso_now()
             _write_meta(out_dir, meta)
+            print(
+                f"turn {turn}/{target_turn} ok wall_ms={wall_ms}"
+                f" provider_in={turn_result.provider_input_tokens}"
+                f" provider_out={turn_result.provider_output_tokens}"
+                f" events={events}",
+                flush=True,
+            )
             if gauge_available and turn % 100 == 0:
                 _capture_gauge(adapter, contract, out_dir, turn)
 
