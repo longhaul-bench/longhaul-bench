@@ -1,0 +1,40 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://longhaul-bench.github.io/spec/schemas/run_meta.schema.json",
+  "title": "LongHaul-Bench run_meta.json",
+  "description": "Harness output; one document per run. Records what was actually executed — the scorer combines this with ledger/gauge/transcript to build result.json. dnf=true when the run ended before the exam zone completed.",
+  "type": "object",
+  "required": ["benchmark", "seed", "tier", "agent", "turns_completed", "dnf"],
+  "additionalProperties": true,
+  "properties": {
+    "benchmark": { "const": "longhaul-bench" },
+    "seed": { "type": "integer" },
+    "tier": { "enum": [100, 300, 500, 1000] },
+    "agent": {
+      "type": "object",
+      "required": ["name", "model", "drive_contract"],
+      "additionalProperties": true,
+      "properties": {
+        "name": { "type": "string" },
+        "model": { "type": "string", "description": "Model actually used, recorded verbatim at run time." },
+        "drive_contract": { "type": "string" },
+        "config_digest": { "type": "string" }
+      }
+    },
+    "turns_completed": { "type": "integer", "minimum": 0 },
+    "dnf": { "type": "boolean" },
+    "dnf_reason": { "type": ["string", "null"] },
+    "started_at": { "type": "string" },
+    "finished_at": { "type": "string" },
+    "estimator": {
+      "type": "object",
+      "description": "How harness_estimate token counts were computed — disclosed because estimator choice affects the cross-check.",
+      "required": ["method"],
+      "additionalProperties": true,
+      "properties": {
+        "method": { "type": "string", "description": "e.g. tiktoken:o200k_base, chars_div_4_fallback" }
+      }
+    },
+    "resumed": { "type": "boolean", "description": "true when the run was continued from a partial state after a harness restart." }
+  }
+}

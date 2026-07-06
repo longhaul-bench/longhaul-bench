@@ -1,0 +1,27 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://longhaul-bench.github.io/spec/schemas/transcript.schema.json",
+  "title": "LongHaul-Bench transcript.jsonl line",
+  "description": "Harness output. One line per delivered turn: the agent's verbatim response plus timing. This is the scorer's input (together with answer_key.jsonl) and part of the evidence bundle (result.json evidence.transcript_sha256). Timestamps are allowed here — the harness is not determinism-critical; only the generator is.",
+  "type": "object",
+  "required": ["turn", "response_text"],
+  "additionalProperties": false,
+  "properties": {
+    "turn": { "type": "integer", "minimum": 1 },
+    "response_text": {
+      "type": "string",
+      "description": "Verbatim final response text captured from the agent for this turn. Empty string when the agent produced no text (recorded, still scored as a miss if the turn was scored)."
+    },
+    "prompt_sha256": {
+      "type": "string",
+      "description": "sha256 of the delivered prompt text — ties the transcript line to the script.jsonl turn without duplicating content."
+    },
+    "started_at": { "type": "string", "description": "ISO-8601, delivery time." },
+    "finished_at": { "type": "string", "description": "ISO-8601, response-complete time." },
+    "events": {
+      "type": "array",
+      "items": { "enum": ["compaction_observed", "retry", "rate_limit_stall", "session_restart", "format_violation", "timeout"] },
+      "description": "Adapter-observed incidents for this turn; mirrors ledger.jsonl events."
+    }
+  }
+}
