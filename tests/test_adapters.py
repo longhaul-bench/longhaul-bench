@@ -75,3 +75,59 @@ def test_dry_run_prints_cli_commands_without_calling_agents(tmp_path: Path, caps
     codex = capsys.readouterr().out
     assert "codex exec --json" in codex
     assert "codex exec resume --last --json" in codex
+
+
+def test_codex_parser_extracts_item_completed_agent_message():
+    from harness.adapters.codex_cli import _parse_event_stream
+
+    # Verbatim smoke capture from codex-cli 0.142.5 (2026-07-06).
+    stdout = "\n".join(
+        [
+            '{"type":"thread.started","thread_id":"019f370f-f479-7142-bf7d-53bfcb566d25"}',
+            '{"type":"turn.started"}',
+            '{"type":"item.completed","item":{"id":"item_0","type":"agent_message","text":"PONG"}}',
+            '{"type":"turn.completed","usage":{"input_tokens":11075,"cached_input_tokens":9088,"output_tokens":6,"reasoning_output_tokens":0}}',
+        ]
+    )
+    result = _parse_event_stream(stdout)
+    assert result.response_text == "PONG"
+    assert result.provider_input_tokens == 11075
+    assert result.provider_output_tokens == 6
+    assert result.events == []
+
+
+def test_codex_parser_flags_compaction_from_item_type():
+    from harness.adapters.codex_cli import _parse_event_stream
+
+    stdout = '{"type":"item.completed","item":{"id":"item_1","type":"compaction"}}'
+    assert _parse_event_stream(stdout).events == ["compaction_observed"]
+
+
+def test_codex_send_turn_spawns_resolved_exe(monkeypatch, tmp_path: Path):
+    import subprocess
+
+    from harness.adapters.codex_cli import CodexCliAdapter
+    from harness.contracts import load_contract
+
+    adapter = CodexCliAdapter(load_contract(Path("spec/agents/codex-cli.yaml")), turn_timeout=5.0)
+    adapter.start(tmp_path / "wd")
+    monkeypatch.setattr(
+        "harness.adapters.codex_cli.shutil.which",
+        lambda name: r"C:\fake\codex.cmd" if name == "codex" else None,
+    )
+    captured = {}
+
+    def fake_run(command, **kwargs):
+        captured["command"] = command
+        return subprocess.CompletedProcess(
+            command,
+            0,
+            stdout='{"type":"item.completed","item":{"type":"agent_message","text":"ok"}}',
+            stderr="",
+        )
+
+    monkeypatch.setattr("harness.adapters.codex_cli.subprocess.run", fake_run)
+    result = adapter.send_turn(1, "hi")
+    assert captured["command"][0] == r"C:\fake\codex.cmd"
+    assert "--skip-git-repo-check" in captured["command"]
+    assert result.response_text == "ok"

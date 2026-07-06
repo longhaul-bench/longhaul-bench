@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import shutil
 import subprocess
 from pathlib import Path
 from typing import Any
@@ -15,15 +16,28 @@ class CodexCliAdapter(GaugeCaptureMixin):
         self.turn_timeout = turn_timeout
         self.workdir: Path | None = None
         self.gauge_command = contract.gauge_command
+        self._exe: str | None = None
 
     def start(self, workdir: Path) -> None:
         self.workdir = workdir
         workdir.mkdir(parents=True, exist_ok=True)
 
     def command_for_turn(self, turn: int) -> list[str]:
+        # --skip-git-repo-check: codex exec refuses to run in a non-git,
+        # untrusted workdir; the flag is the documented headless escape hatch.
         if turn <= 1:
-            return ["codex", "exec", "--json"]
-        return ["codex", "exec", "resume", "--last", "--json"]
+            return ["codex", "exec", "--json", "--skip-git-repo-check"]
+        return ["codex", "exec", "resume", "--last", "--json", "--skip-git-repo-check"]
+
+    def _resolve_exe(self) -> str:
+        # npm installs codex as a .cmd shim on Windows; CreateProcess only
+        # resolves .exe for a bare name, so spawn the which()-resolved path.
+        if self._exe is None:
+            exe = shutil.which("codex")
+            if exe is None:
+                raise AdapterError("codex CLI not found on PATH")
+            self._exe = exe
+        return self._exe
 
     def dry_run_lines(self) -> list[str]:
         return [
@@ -32,9 +46,11 @@ class CodexCliAdapter(GaugeCaptureMixin):
         ]
 
     def send_turn(self, turn: int, prompt: str) -> TurnResult:
+        command = self.command_for_turn(turn)
+        command[0] = self._resolve_exe()
         try:
             completed = subprocess.run(
-                self.command_for_turn(turn),
+                command,
                 cwd=self.workdir,
                 input=prompt,
                 capture_output=True,
@@ -68,7 +84,9 @@ def _parse_event_stream(stdout: str) -> TurnResult:
         if isinstance(usage, dict):
             input_tokens = _int_from_usage(usage, "input_tokens", "prompt_tokens") or input_tokens
             output_tokens = _int_from_usage(usage, "output_tokens", "completion_tokens") or output_tokens
-        if str(event.get("type", "")).casefold().find("compact") >= 0:
+        item = event.get("item") if isinstance(event, dict) else None
+        item_type = str(item.get("type", "")) if isinstance(item, dict) else ""
+        if "compact" in str(event.get("type", "")).casefold() or "compact" in item_type.casefold():
             events.append("compaction_observed")
     return TurnResult(
         response_text=final_text,
@@ -79,6 +97,14 @@ def _parse_event_stream(stdout: str) -> TurnResult:
 
 
 def _extract_text(event: dict[str, Any]) -> str:
+    # codex-cli >= 0.142 emits {"type": "item.completed",
+    # "item": {"type": "agent_message", "text": ...}} for assistant output.
+    if event.get("type") == "item.completed":
+        item = event.get("item")
+        if isinstance(item, dict) and item.get("type") == "agent_message":
+            value = item.get("text")
+            if isinstance(value, str):
+                return value
     for key in ("message", "content", "text", "final_response"):
         value = event.get(key)
         if isinstance(value, str):

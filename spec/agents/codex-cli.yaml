@@ -1,31 +1,33 @@
 # LongHaul-Bench drive contract: Codex CLI (baseline #2)
-# pilot: TBD fields locked during LongHaul-100 pilot.
+# pilot: TBD fields locked against codex-cli 0.142.5 live smoke (2026-07-06).
 
 name: codex-cli
 kind: headless_cli
-model: "pilot: TBD (frontier default at run date, recorded verbatim)"
+model: "gpt-5.5 (subscription default via ~/.codex/config.toml; recorded verbatim in run_meta)"
 version_capture: "codex --version"
 
 drive:
-  start: 'codex exec "{prompt}" --json'
-  turn: 'codex exec resume --last "{prompt}" --json'   # resume chain = session persistence
-  response_capture: stdout JSON event stream, final assistant message
+  start: 'codex exec --json --skip-git-repo-check'                # prompt delivered via stdin
+  turn: 'codex exec resume --last --json --skip-git-repo-check'   # resume chain = session persistence
+  response_capture: 'stdout JSONL; final {"type":"item.completed","item":{"type":"agent_message","text":...}}'
   session_persistence: exec resume chain in a dedicated working directory
   workdir: fresh directory per run; agent-created files persist for the run
 
 ledger:
-  provider: "pilot: TBD (token usage from JSON events if exposed; else CLI status capture)"
+  provider: 'turn.completed usage event: input_tokens (incl. cached_input_tokens), output_tokens (reasoning_output_tokens reported separately, not counted)'
   harness_estimate: tokenizer over delivered prompt + captured response
   agent_submitted: null
 
 gauge:
   billing: subscription
-  capture: "pilot: TBD (CLI status / rate-limit fields at turn 0 / every 100 turns / final turn) -> gauge.jsonl"
+  capture: "not exposed headless in codex-cli 0.142.5 (no status/usage subcommand); ledger provider usage totals serve as proxy"
 
 context_exhaustion:
   expected: built-in compaction continues the session
   observed: "pilot: TBD"
-  compaction_detection: "pilot: TBD"
+  compaction_detection: 'event type or item.type containing "compact" in the JSONL stream -> compaction_observed'
 
 notes:
   - Default config; no benchmark-specific AGENTS.md hints.
+  - --skip-git-repo-check is required; codex exec refuses non-git untrusted workdirs when headless.
+  - npm ships codex as a .cmd shim on Windows; the adapter spawns the PATH-resolved shim.
