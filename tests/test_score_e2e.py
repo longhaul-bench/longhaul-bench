@@ -30,7 +30,16 @@ def assert_result_shape(result: dict) -> None:
     assert isinstance(result["seed"], str)
     assert {"name", "model", "drive_contract"}.issubset(result["agent"])
     assert {"turns_completed", "dnf"}.issubset(result["run"])
-    assert {"graduation_accuracy", "recall_curve", "abstention", "format_compliance"}.issubset(result["scores"])
+    assert {
+        "abstention",
+        "band_recall",
+        "compaction",
+        "format_compliance",
+        "graduation_accuracy",
+        "recall_curve",
+        "reinforced_recall_curve",
+        "tail_recall_curve",
+    }.issubset(result["scores"])
     assert {"cumulative_input_tokens", "cumulative_output_tokens", "cost_source"}.issubset(result["cost"])
     assert {"ledger_sha256", "transcript_sha256", "manifest_sha256", "gauge_sha256"}.issubset(result["evidence"])
 

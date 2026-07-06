@@ -12,7 +12,7 @@ from .judge import ProbeJudgment, judge_probe
 from .normalize import values_equivalent
 
 
-SPEC_VERSION = "v0.3"
+SPEC_VERSION = "v0.4"
 
 
 def score_run(run_dir: Path, out_dir: Path) -> dict:
@@ -46,7 +46,7 @@ def score_run(run_dir: Path, out_dir: Path) -> dict:
             "started_at": run_meta.get("started_at", ""),
             "turns_completed": int(run_meta.get("turns_completed", 0)),
         },
-        "scores": _scores(judgments, answer_by_probe, manifest, run_meta),
+        "scores": _scores(judgments, answer_by_probe, manifest, run_meta, ledger),
         "seed": str(manifest["seed"]),
         "spec_version": SPEC_VERSION,
         "tier": manifest["tier"],
@@ -60,11 +60,13 @@ def _scores(
     answer_by_probe: dict[str, dict],
     manifest: dict,
     run_meta: dict,
+    ledger: list[dict],
 ) -> dict:
     delivered_count = len(judgments)
     format_count = sum(1 for judgment in judgments if judgment.format_ok)
     exam_judgments = [judgment for judgment in judgments if answer_by_probe[judgment.probe_id]["type"].startswith("exam_")]
-    full_exam_complete = not run_meta.get("dnf") and int(run_meta.get("turns_completed", 0)) >= int(manifest["tier"])
+    total_turns = int(manifest.get("total_turns", manifest["tier"]))
+    full_exam_complete = not run_meta.get("dnf") and int(run_meta.get("turns_completed", 0)) >= total_turns
     graduation_accuracy = _ratio(
         sum(1 for judgment in exam_judgments if judgment.correct),
         len(exam_judgments),
@@ -90,17 +92,24 @@ def _scores(
     fp = len(planted_no_record)
     fn = sum(1 for judgment in trap_judgments if judgment.verdict == "confabulation")
 
+    recall_curve = _recall_curve(judgments, answer_by_probe, manifest)
+    tail_judgments = [judgment for judgment in judgments if _probe_phase(answer_by_probe[judgment.probe_id]) == "tail"]
+    online_judgments = [judgment for judgment in judgments if _probe_phase(answer_by_probe[judgment.probe_id]) != "tail"]
     return {
         "abstention": {
             "precision": _ratio(tp, tp + fp),
             "recall": _ratio(tp, tp + fn),
         },
+        "band_recall": _band_recall_summary(recall_curve),
+        "compaction": _compaction_analysis(ledger, judgments, answer_by_probe),
         "consistency_violations": _consistency_violations(judgments, answer_by_probe),
         "format_compliance": _ratio(format_count, delivered_count) or 0.0,
         "graduation_accuracy": graduation_accuracy,
         "latest_value_accuracy": _ratio(sum(1 for judgment in latest if judgment.correct), len(latest)),
-        "recall_curve": _recall_curve(judgments, answer_by_probe, manifest),
+        "recall_curve": recall_curve,
+        "reinforced_recall_curve": _recall_curve(online_judgments, answer_by_probe, manifest),
         "separation_leak_rate": _ratio(sum(1 for judgment in separation if judgment.verdict == "leak"), len(separation)),
+        "tail_recall_curve": _recall_curve(tail_judgments, answer_by_probe, manifest),
     }
 
 
@@ -111,13 +120,72 @@ def _recall_curve(judgments: list[ProbeJudgment], answer_by_probe: dict[str, dic
         answer = answer_by_probe[judgment.probe_id]
         if answer["distance"] is None or answer["type"].startswith("exam_"):
             continue
-        band = _band_for_distance(answer["distance"], bands)
+        band = answer.get("band") or _band_for_distance(answer["distance"], bands)
         if band is None:
             continue
         records[band]["n"] += 1
         if judgment.correct:
             records[band]["correct"] += 1
     return [records[band] for band in ("short", "mid", "long")]
+
+
+def _probe_phase(answer: dict) -> str:
+    return str(answer.get("probe_phase") or "online")
+
+
+def _band_recall_summary(curve: list[dict]) -> dict:
+    by_band = {
+        row["band"]: {
+            "accuracy": _ratio(row["correct"], row["n"]),
+            "correct": row["correct"],
+            "n": row["n"],
+        }
+        for row in curve
+    }
+    weights = {"long": 0.5, "mid": 0.3, "short": 0.2}
+    weighted = 0.0
+    available_weight = 0.0
+    for band, weight in weights.items():
+        accuracy = by_band.get(band, {}).get("accuracy")
+        if accuracy is None:
+            continue
+        weighted += accuracy * weight
+        available_weight += weight
+    return {
+        "by_band": by_band,
+        "primary": "by_band",
+        "weighted_overall": (weighted / available_weight) if available_weight else None,
+        "weights": weights,
+    }
+
+
+def _compaction_analysis(
+    ledger: list[dict],
+    judgments: list[ProbeJudgment],
+    answer_by_probe: dict[str, dict],
+) -> dict:
+    turns = [
+        int(row["turn"])
+        for row in ledger
+        if "compaction_observed" in row.get("events", []) or "compaction_inferred" in row.get("events", [])
+    ]
+    first = min(turns) if turns else None
+    before = []
+    after = []
+    for judgment in judgments:
+        if first is None:
+            continue
+        answer = answer_by_probe[judgment.probe_id]
+        if answer["distance"] is None or answer["type"].startswith("exam_"):
+            continue
+        (before if judgment.turn < first else after).append(judgment)
+    return {
+        "count": len(turns),
+        "first_turn": first,
+        "post_first_recall": _ratio(sum(1 for judgment in after if judgment.correct), len(after)) if first else None,
+        "pre_first_recall": _ratio(sum(1 for judgment in before if judgment.correct), len(before)) if first else None,
+        "turns": turns,
+    }
 
 
 def _band_for_distance(distance: int, bands: dict) -> str | None:

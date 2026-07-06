@@ -7,8 +7,8 @@ model: "gpt-5.5 (subscription default via ~/.codex/config.toml; recorded verbati
 version_capture: "codex --version"
 
 drive:
-  start: 'codex exec --json --skip-git-repo-check'                # prompt delivered via stdin
-  turn: 'codex exec resume --last --json --skip-git-repo-check'   # resume chain = session persistence
+  start: 'codex exec --json --skip-git-repo-check -c model_auto_compact_token_limit=218000'                # prompt delivered via stdin
+  turn: 'codex exec resume --last --json --skip-git-repo-check -c model_auto_compact_token_limit=218000'   # resume chain = session persistence
   response_capture: 'stdout JSONL; final {"type":"item.completed","item":{"type":"agent_message","text":...}}'
   session_persistence: exec resume chain in a dedicated working directory
   workdir: fresh directory per run; agent-created files persist for the run
@@ -25,15 +25,17 @@ gauge:
 context_exhaustion:
   expected: built-in compaction continues the session
   observed: >-
-    WRONG for headless. Fishing probe (2026-07-06, 0.142.5): exec resume chain
-    does NOT auto-compact; at ~272k input (240k ok, ~316k dead) the turn fails
-    with "Codex ran out of room in the model's context window. Start a new
-    thread or clear earlier history before retrying." -> DNF (context_exhaustion).
-    t100 lean pilot never got close (peak ~17.4k/request).
-  compaction_detection: 'event type or item.type containing "compact" in the JSONL stream -> compaction_observed (never observed headless)'
+    Default headless exec does not auto-compact and dies near the measured
+    272k input ceiling. Official v0.4 runs set model_auto_compact_token_limit
+    to 218000: 80% of the measured ceiling, leaving one max dense turn plus
+    response/tool margin so random edge deaths do not pollute forgetting
+    measurement. The default-death behavior is disclosed as the less generous
+    baseline.
+  compaction_detection: 'event type or item.type containing "compact" -> compaction_observed; otherwise harness 3-signal size/plateau/wall-clock heuristic -> compaction_inferred'
 
 notes:
-  - Default config; no benchmark-specific AGENTS.md hints.
+  - No benchmark-specific AGENTS.md hints.
+  - v0.4 enables Codex's own compaction through model_auto_compact_token_limit=218000; this is pro-baseline and disclosed.
   - --skip-git-repo-check is required; codex exec refuses non-git untrusted workdirs when headless.
   - npm ships codex as a .cmd shim on Windows; the adapter spawns the PATH-resolved shim.
   - after a harness --resume the first differenced turn overstates (adapter cumulative state resets); flagged for review, not silently corrected.

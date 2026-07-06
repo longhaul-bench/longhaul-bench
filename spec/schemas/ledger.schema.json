@@ -10,11 +10,21 @@
     "turn": { "type": "integer", "minimum": 1 },
     "input_tokens": { "$ref": "#/$defs/count3" },
     "output_tokens": { "$ref": "#/$defs/count3" },
+    "expected_input_tokens": {
+      "type": ["integer", "null"],
+      "minimum": 0,
+      "description": "Harness-side estimate of the full context that should have been needed this turn, including visible prior user/assistant turns. Used with provider_context_tokens for compaction inference."
+    },
+    "provider_context_tokens": {
+      "type": ["integer", "null"],
+      "minimum": 0,
+      "description": "Provider-reported request/context input size before differencing when available. For cumulative CLI usage this remains the cumulative/context value; input_tokens.provider stores the per-turn delta."
+    },
     "wall_ms": { "type": ["integer", "null"], "minimum": 0 },
     "events": {
       "type": "array",
       "items": {
-        "enum": ["compaction_observed", "retry", "rate_limit_stall", "session_restart", "format_violation"]
+          "enum": ["compaction_observed", "compaction_inferred", "retry", "rate_limit_stall", "session_restart", "format_violation"]
       },
       "description": "Harness-observed incidents at this turn. compaction_observed is evidence for forgetting-curve staircase analysis; it is informational, not scored."
     },

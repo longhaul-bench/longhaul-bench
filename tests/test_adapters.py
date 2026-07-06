@@ -157,6 +157,10 @@ def test_codex_usage_differencing_thread_cumulative(monkeypatch, tmp_path: Path)
     second = adapter.send_turn(2, "b")
     assert (first.provider_input_tokens, first.provider_output_tokens) == (11075, 6)
     assert (second.provider_input_tokens, second.provider_output_tokens) == (11108, 12)
+    # context = per-request input, NOT the cumulative (else compaction
+    # inference goes blind: request-size growth always dwarfs expected growth)
+    assert first.provider_context_tokens == 11075
+    assert second.provider_context_tokens == 11108
 
 
 def test_codex_context_window_failure_raises_context_exhaustion(monkeypatch, tmp_path: Path):

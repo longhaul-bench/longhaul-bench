@@ -7,6 +7,7 @@ from typing import Protocol
 
 
 HARNESS_EVENTS = {
+    "compaction_inferred",
     "compaction_observed",
     "retry",
     "rate_limit_stall",
@@ -16,6 +17,7 @@ HARNESS_EVENTS = {
 }
 
 LEDGER_EVENTS = {
+    "compaction_inferred",
     "compaction_observed",
     "retry",
     "rate_limit_stall",
@@ -29,6 +31,7 @@ class TurnResult:
     response_text: str
     provider_input_tokens: int | None
     provider_output_tokens: int | None
+    provider_context_tokens: int | None = None
     events: list[str] = field(default_factory=list)
     # Full input the adapter actually delivered to the model, when the harness
     # composes the request itself (api_direct). None for CLI agents, whose

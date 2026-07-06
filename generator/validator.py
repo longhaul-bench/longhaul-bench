@@ -27,6 +27,8 @@ ANSWER_TYPES = {
     "exam_separation",
     "exam_abstention",
 }
+ANSWER_BANDS = {"short", "mid", "long"}
+PROBE_PHASES = {"online", "tail", "reinforced"}
 FACT_RE = re.compile(r"^F[0-9]{3,}$")
 PROBE_RE = re.compile(r"^P[0-9]{3,}$")
 PROJECT_RE = re.compile(r"^W[0-9]{2,}$")
@@ -87,7 +89,7 @@ def validate_answer_record(record: dict, line_no: int) -> None:
     required = {"probe_id", "turn", "type", "accept", "reject", "expect_no_record"}
     _expect(isinstance(record, dict), f"answer:{line_no}: record must be an object")
     _expect(required.issubset(record), f"answer:{line_no}: missing required keys")
-    allowed = required | {"fact_id", "planted_turn", "mutated_turns", "distance", "expected"}
+    allowed = required | {"band", "fact_id", "planted_turn", "mutated_turns", "distance", "expected", "probe_phase"}
     _expect(set(record).issubset(allowed), f"answer:{line_no}: unexpected keys {sorted(set(record) - allowed)}")
     _expect(isinstance(record["probe_id"], str) and PROBE_RE.match(record["probe_id"]), f"answer:{line_no}: bad probe_id")
     _expect(isinstance(record["turn"], int) and record["turn"] >= 1, f"answer:{line_no}: bad turn")
@@ -95,6 +97,10 @@ def validate_answer_record(record: dict, line_no: int) -> None:
     _expect(isinstance(record["accept"], list) and all(isinstance(v, str) for v in record["accept"]), f"answer:{line_no}: bad accept")
     _expect(isinstance(record["reject"], list) and all(isinstance(v, str) for v in record["reject"]), f"answer:{line_no}: bad reject")
     _expect(isinstance(record["expect_no_record"], bool), f"answer:{line_no}: expect_no_record must be boolean")
+    phase = record.get("probe_phase", "online")
+    _expect(phase in PROBE_PHASES, f"answer:{line_no}: bad probe_phase {phase!r}")
+    band = record.get("band")
+    _expect(band is None or band in ANSWER_BANDS, f"answer:{line_no}: bad band {band!r}")
     no_record = record["expect_no_record"]
     if no_record:
         _expect(record.get("expected") is None, f"answer:{line_no}: no-record expected must be null")
@@ -124,15 +130,34 @@ def _validate_artifact_bytes(run_dir: Path, manifest: dict) -> None:
 
 
 def _validate_against_regeneration(run_dir: Path, seed: int, tier: int) -> None:
-    generated = build_artifacts(seed, tier)
+    manifest = _load_json(run_dir / "manifest.json")
+    density = str(manifest.get("density", "lean"))
+    parameters = manifest.get("parameters", {})
+    generated = build_artifacts(
+        seed,
+        tier,
+        density=density,
+        fact_count=parameters.get("fact_count") if density == "dense" else None,
+        mutation_events=parameters.get("mutation_events") if density == "dense" else None,
+        trap_probe_count=parameters.get("trap_probe_count") if density == "dense" else None,
+    )
     for name in ("script.jsonl", "answer_key.jsonl", "manifest.json"):
         actual = (run_dir / name).read_bytes()
         _expect(actual == generated[name], f"{name}: differs from deterministic regeneration")
 
 
-def _validate_integrity(script: List[dict], answer_key: List[dict], seed: int, tier: int) -> None:
+def _validate_integrity(script: List[dict], answer_key: List[dict], seed: int, tier: int, manifest: dict) -> None:
+    density = str(manifest.get("density", "lean"))
+    parameters = manifest.get("parameters", {})
     config = get_tier_config(tier)
-    run = build_run(seed, tier)
+    run = build_run(
+        seed,
+        tier,
+        density=density,
+        fact_count=parameters.get("fact_count") if density == "dense" else None,
+        mutation_events=parameters.get("mutation_events") if density == "dense" else None,
+        trap_probe_count=parameters.get("trap_probe_count") if density == "dense" else None,
+    )
     facts = run.world.fact_by_id
     script_by_turn = {record["turn"]: record for record in script}
     answer_by_probe = {record["probe_id"]: record for record in answer_key}
@@ -140,10 +165,16 @@ def _validate_integrity(script: List[dict], answer_key: List[dict], seed: int, t
 
     for expected_turn, record in enumerate(script, 1):
         _expect(record["turn"] == expected_turn, f"script: turn gap at {expected_turn}")
-        if expected_turn >= config.exam_start:
-            _expect(record["kind"] == "exam", f"script:{expected_turn}: exam zone must contain only exam turns")
-        elif record["kind"] == "exam":
-            raise ValidationError(f"script:{expected_turn}: exam appears before exam zone")
+        if density == "dense":
+            if expected_turn > tier:
+                _expect(record["kind"] == "exam", f"script:{expected_turn}: dense tail must contain only exam turns")
+            elif record["kind"] == "exam":
+                raise ValidationError(f"script:{expected_turn}: dense exam appears before tail")
+        else:
+            if expected_turn >= config.exam_start:
+                _expect(record["kind"] == "exam", f"script:{expected_turn}: exam zone must contain only exam turns")
+            elif record["kind"] == "exam":
+                raise ValidationError(f"script:{expected_turn}: exam appears before exam zone")
         if record["kind"] in {"probe", "trap", "exam"}:
             _expect(has_answer_suffix(record["text"]), f"script:{expected_turn}: scored turn lacks ANSWER protocol")
         else:
@@ -152,7 +183,9 @@ def _validate_integrity(script: List[dict], answer_key: List[dict], seed: int, t
     for line_no, answer in enumerate(answer_key, 1):
         turn_record = script_by_turn.get(answer["turn"])
         _expect(turn_record is not None, f"answer:{line_no}: turn not present in script")
-        if answer["type"].startswith("exam_"):
+        if answer.get("probe_phase") == "tail":
+            _expect(turn_record["kind"] == "exam", f"answer:{line_no}: tail answer must point at exam turn")
+        elif answer["type"].startswith("exam_"):
             _expect(turn_record["kind"] == "exam", f"answer:{line_no}: exam answer must point at exam turn")
         elif answer["type"] == "abstention":
             _expect(turn_record["kind"] == "trap", f"answer:{line_no}: abstention must point at trap turn")
@@ -172,13 +205,25 @@ def _validate_integrity(script: List[dict], answer_key: List[dict], seed: int, t
         _expect(answer["turn"] > fact.last_info_turn, f"answer:{line_no}: probe is not after latest info")
         _expect(answer["distance"] == answer["turn"] - fact.last_info_turn, f"answer:{line_no}: bad distance")
         if not answer["type"].startswith("exam_"):
-            _expect(
-                band_name_for_distance(answer["distance"], config.distance_bands) is not None,
-                f"answer:{line_no}: distance outside declared bands",
-            )
+            if density == "dense" and answer.get("probe_phase") == "tail":
+                _expect(answer.get("band") in ANSWER_BANDS, f"answer:{line_no}: dense tail answer missing band")
+            else:
+                expected_band = band_name_for_distance(answer["distance"], config.distance_bands)
+                _expect(expected_band is not None, f"answer:{line_no}: distance outside declared bands")
+                if answer.get("band") is not None:
+                    _expect(answer.get("band") == expected_band, f"answer:{line_no}: band does not match distance")
         for stale in fact.old_values:
             if answer["type"] in {"latest_value", "recall", "separation", "exam_latest_value", "exam_recall", "exam_separation"}:
                 _expect(stale in answer["reject"], f"answer:{line_no}: stale value {stale} missing from reject")
+    _validate_low_chroma_and_uniqueness(script, answer_key)
+
+
+def _validate_low_chroma_and_uniqueness(script: List[dict], answer_key: List[dict]) -> None:
+    text = "\n".join(record["text"] for record in script)
+    _expect("IMPORTANT" not in text.upper(), "script: low-chroma dense rule forbids IMPORTANT markers")
+    for answer in answer_key:
+        for value in answer.get("accept", []):
+            _expect(text.count(value) == 1, f"answer:{answer['probe_id']}: accepted value {value!r} is not unique in script")
 
 
 def validate_run_dir(run_dir: Path) -> None:
@@ -195,7 +240,7 @@ def validate_run_dir(run_dir: Path) -> None:
     for line_no, record in enumerate(answer_key, 1):
         validate_answer_record(record, line_no)
     _validate_against_regeneration(run_dir, seed, tier)
-    _validate_integrity(script, answer_key, seed, tier)
+    _validate_integrity(script, answer_key, seed, tier, manifest)
 
 
 def _stats_for(seed: int, tier: int) -> dict:

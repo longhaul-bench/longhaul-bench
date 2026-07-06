@@ -16,6 +16,9 @@ from harness.adapters.base import (
 from harness.contracts import DriveContract
 
 
+CODEX_COMPACT_LIMIT = "model_auto_compact_token_limit=218000"
+
+
 class CodexCliAdapter(GaugeCaptureMixin):
     def __init__(self, contract: DriveContract, *, turn_timeout: float) -> None:
         self.contract = contract
@@ -34,8 +37,8 @@ class CodexCliAdapter(GaugeCaptureMixin):
         # --skip-git-repo-check: codex exec refuses to run in a non-git,
         # untrusted workdir; the flag is the documented headless escape hatch.
         if turn <= 1:
-            return ["codex", "exec", "--json", "--skip-git-repo-check"]
-        return ["codex", "exec", "resume", "--last", "--json", "--skip-git-repo-check"]
+            return ["codex", "exec", "--json", "--skip-git-repo-check", "-c", CODEX_COMPACT_LIMIT]
+        return ["codex", "exec", "resume", "--last", "--json", "--skip-git-repo-check", "-c", CODEX_COMPACT_LIMIT]
 
     def _resolve_exe(self) -> str:
         # npm installs codex as a .cmd shim on Windows; CreateProcess only
@@ -86,6 +89,10 @@ class CodexCliAdapter(GaugeCaptureMixin):
             cum = result.provider_input_tokens
             prev = self._cum_input if cum >= self._cum_input else 0
             result.provider_input_tokens = cum - prev
+            # Context size for a full-replay agent IS the per-request input;
+            # storing the cumulative here would blind _infer_compaction
+            # (growth would always dwarf expected growth).
+            result.provider_context_tokens = cum - prev
             self._cum_input = cum
         if result.provider_output_tokens is not None:
             cum = result.provider_output_tokens
@@ -122,6 +129,7 @@ def _parse_event_stream(stdout: str) -> TurnResult:
         response_text=final_text,
         provider_input_tokens=input_tokens,
         provider_output_tokens=output_tokens,
+        provider_context_tokens=input_tokens,
         events=events,
     )
 

@@ -53,7 +53,18 @@ def read_jsonl(path: Path) -> list[dict]:
 
 
 def assert_ledger_shape(record: dict) -> None:
-    assert set(record) == {"events", "input_tokens", "notes", "output_tokens", "turn", "wall_ms"}
+    assert set(record) == {
+        "events",
+        "expected_input_tokens",
+        "input_tokens",
+        "notes",
+        "output_tokens",
+        "provider_context_tokens",
+        "turn",
+        "wall_ms",
+    }
+    assert record["expected_input_tokens"] is None or isinstance(record["expected_input_tokens"], int)
+    assert record["provider_context_tokens"] is None or isinstance(record["provider_context_tokens"], int)
     for side in ("input_tokens", "output_tokens"):
         assert set(record[side]) == {"agent_submitted", "harness_estimate", "provider"}
         assert record[side]["agent_submitted"] is None

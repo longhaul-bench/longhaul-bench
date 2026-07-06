@@ -12,6 +12,7 @@ from harness.adapters.bare_replay import BareReplayAdapter
 from harness.adapters.base import Adapter, AdapterError, AdapterTimeout, ContextExhaustion, TurnResult
 from harness.adapters.claude_code import ClaudeCodeAdapter
 from harness.adapters.codex_cli import CodexCliAdapter
+from harness.adapters.provisional_cli import ProvisionalCliAdapter
 from harness.contracts import DriveContract, load_contract
 from harness.estimator import TokenEstimator
 from harness.gauge import gauge_record, iso_now
@@ -60,6 +61,7 @@ def run_harness(
     _write_meta(out_dir, meta)
 
     history = _history_from_transcript(script, transcript)
+    expected_history = list(history)
     adapter = make_adapter(contract, turn_timeout=turn_timeout, history=history)
     workdir = out_dir / "agent_workdir"
     adapter.start(workdir)
@@ -70,9 +72,14 @@ def run_harness(
         target_turn = min(target_turn, start_turn + max_turns - 1)
 
     try:
+        previous_expected_input: int | None = None
+        previous_provider_context: int | None = None
+        previous_wall_ms: list[int] = []
         for record in script[start_turn - 1 : target_turn]:
             turn = int(record["turn"])
             prompt = str(record["text"])
+            expected_input_text = _expected_input_text(expected_history, prompt)
+            expected_input_estimate = estimator.estimate(expected_input_text)
             try:
                 turn_result, started_at, finished_at, wall_ms, events = _send_with_timeout_retry(
                     adapter, turn, prompt
@@ -93,6 +100,15 @@ def run_harness(
             delivered = turn_result.delivered_input_text
             input_estimate = estimator.estimate(delivered if delivered is not None else prompt)
             output_estimate = estimator.estimate(turn_result.response_text)
+            if _infer_compaction(
+                expected_input=expected_input_estimate,
+                previous_expected_input=previous_expected_input,
+                provider_context=turn_result.provider_context_tokens,
+                previous_provider_context=previous_provider_context,
+                wall_ms=wall_ms,
+                previous_wall_ms=previous_wall_ms,
+            ):
+                events = _clean_events([*events, "compaction_inferred"])
             _append_jsonl(
                 out_dir / "transcript.jsonl",
                 {
@@ -110,6 +126,8 @@ def run_harness(
                     turn=turn,
                     provider_input_tokens=turn_result.provider_input_tokens,
                     provider_output_tokens=turn_result.provider_output_tokens,
+                    provider_context_tokens=turn_result.provider_context_tokens,
+                    expected_input_tokens=expected_input_estimate,
                     estimated_input_tokens=input_estimate,
                     estimated_output_tokens=output_estimate,
                     wall_ms=wall_ms,
@@ -118,6 +136,13 @@ def run_harness(
             )
 
             completed_turns = turn
+            expected_history.append({"content": prompt, "role": "user"})
+            expected_history.append({"content": turn_result.response_text, "role": "assistant"})
+            previous_expected_input = expected_input_estimate
+            if turn_result.provider_context_tokens is not None:
+                previous_provider_context = turn_result.provider_context_tokens
+            previous_wall_ms.append(wall_ms)
+            previous_wall_ms = previous_wall_ms[-20:]
             meta["turns_completed"] = completed_turns
             meta["finished_at"] = iso_now()
             _write_meta(out_dir, meta)
@@ -155,6 +180,8 @@ def make_adapter(
         return ClaudeCodeAdapter(contract, turn_timeout=turn_timeout)
     if contract.name == "codex-cli":
         return CodexCliAdapter(contract, turn_timeout=turn_timeout)
+    if contract.name in {"opencode", "hermes", "jarvis-code"} or contract.kind in {"external_runner", "provisional_cli"}:
+        return ProvisionalCliAdapter(contract, turn_timeout=turn_timeout)
     raise ValueError(f"unsupported contract {contract.name!r} kind={contract.kind!r}")
 
 
@@ -264,6 +291,36 @@ def _history_from_transcript(script: list[dict], transcript: list[dict]) -> list
         history.append({"content": str(script_record["text"]), "role": "user"})
         history.append({"content": str(by_turn[turn].get("response_text", "")), "role": "assistant"})
     return history
+
+
+def _expected_input_text(history: list[dict[str, str]], prompt: str) -> str:
+    parts = [message["content"] for message in history]
+    parts.append(prompt)
+    return "\n".join(parts)
+
+
+def _infer_compaction(
+    *,
+    expected_input: int,
+    previous_expected_input: int | None,
+    provider_context: int | None,
+    previous_provider_context: int | None,
+    wall_ms: int,
+    previous_wall_ms: list[int],
+) -> bool:
+    if previous_expected_input is None or provider_context is None or previous_provider_context is None:
+        return False
+    expected_growth = expected_input - previous_expected_input
+    provider_growth = provider_context - previous_provider_context
+    if expected_growth < 500:
+        return False
+    growth_collapse = provider_growth < max(200, int(expected_growth * 0.50))
+    plateau = provider_context <= max(previous_provider_context + 2000, int(previous_provider_context * 1.15))
+    if len(previous_wall_ms) < 3:
+        return False
+    baseline = sorted(previous_wall_ms)[len(previous_wall_ms) // 2]
+    wall_spike = wall_ms >= max(10_000, baseline * 3)
+    return growth_collapse and plateau and wall_spike
 
 
 def _last_completed_turn(transcript: list[dict]) -> int:

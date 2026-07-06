@@ -54,6 +54,22 @@
             }
           }
         },
+        "band_recall": {
+          "type": "object",
+          "description": "v0.4 primary recall view. Band-level accuracy is headline; weighted_overall is a secondary convenience number."
+        },
+        "tail_recall_curve": {
+          "type": "array",
+          "description": "Recall curve for dense tail-evaluation probes only."
+        },
+        "reinforced_recall_curve": {
+          "type": "array",
+          "description": "Recall curve for online/reinforced probes only; diagnostic, not the dense headline."
+        },
+        "compaction": {
+          "type": "object",
+          "description": "Observed/inferred compaction turns and recall split around first compaction."
+        },
         "latest_value_accuracy": { "type": ["number", "null"], "minimum": 0, "maximum": 1 },
         "separation_leak_rate": { "type": ["number", "null"], "minimum": 0, "maximum": 1 },
         "abstention": {

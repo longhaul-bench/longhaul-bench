@@ -1,0 +1,31 @@
+# LongHaul-Bench drive contract: JARVIS Code
+# The JARVIS maintainer entry is driven by the product repo runner, not by the
+# public harness adapter, so this contract documents the required artifact and
+# ledger mapping.
+
+name: jarvis-code
+kind: external_runner
+model: "gpt-5.5 via openai-codex subscription"
+version_capture: "jarvis --version"
+
+drive:
+  runner: "external:jarvis-code/bench/longhaul_runner.py"
+  prepare: "script.jsonl -> jarvis --auto-prompts payload"
+  run: "jarvis --yolo --recent-turns 0 --bench-conv <id> --auto-prompts <payload>"
+  response_capture: "bench conversation archive final assistant text per scripted prompt"
+  session_persistence: "JARVIS/Pi session plus JLC sidecar memory, bench_conv_id isolated"
+  workdir: fresh directory per run; answer_key and manifest remain off-machine during drive
+
+ledger:
+  provider: "provider usage fields from JARVIS/Pi meter or paperlog when provenance is confirmed"
+  harness_estimate: tokenizer over delivered prompt + captured response
+  agent_submitted: "JARVIS meter/paperlog per-turn in/out tokens when provider provenance is not strong enough"
+  provider_context_tokens: "captured when JARVIS/Pi exposes provider request/context input size"
+
+gauge:
+  billing: subscription
+  capture: "JARVIS/OpenAI subscription gauge capture at turn 0, every 100 turns, and final turn when available"
+
+notes:
+  - Maintainer entry; conflict of interest disclosed on leaderboard rows.
+  - The public scorer accepts the produced transcript.jsonl, ledger.jsonl, and run_meta.json.

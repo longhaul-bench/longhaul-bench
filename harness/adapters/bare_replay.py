@@ -87,6 +87,7 @@ class BareReplayAdapter(GaugeCaptureMixin):
             response_text=content,
             provider_input_tokens=_usage_int(usage, "prompt_tokens", "input_tokens"),
             provider_output_tokens=_usage_int(usage, "completion_tokens", "output_tokens"),
+            provider_context_tokens=_usage_int(usage, "prompt_tokens", "input_tokens"),
             events=[],
             delivered_input_text=delivered_input_text,
         )

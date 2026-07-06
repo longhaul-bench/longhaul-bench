@@ -57,10 +57,12 @@ def _parse_claude_json(stdout: str) -> TurnResult:
         raise AdapterError(f"claude output is not JSON: {stdout[:200]!r}") from exc
     response = data.get("result") or data.get("response") or data.get("content") or ""
     usage = data.get("usage", {})
+    input_tokens = _int_from_usage(usage, "input_tokens", "prompt_tokens")
     return TurnResult(
         response_text=response if isinstance(response, str) else str(response),
-        provider_input_tokens=_int_from_usage(usage, "input_tokens", "prompt_tokens"),
+        provider_input_tokens=input_tokens,
         provider_output_tokens=_int_from_usage(usage, "output_tokens", "completion_tokens"),
+        provider_context_tokens=input_tokens,
         events=[],
     )
 

@@ -1,6 +1,6 @@
 # RFC-0001: LongHaul-Bench
 
-**Status:** Draft v0.3 (v0.2: maintainer defaults adopted — see Resolutions; v0.3: machine-readable contracts landed under `spec/` — schemas, scoring rules, drive contracts)
+**Status:** Draft v0.4 (dense track adopted: tail evaluation, band-first recall, compaction inference, Codex compact limit 218k)
 **Date:** 2026-07-06
 **Discussion:** github.com/longhaul-bench (issues, once spec repo is live)
 
@@ -46,12 +46,12 @@ These are non-negotiable design commitments:
 
 | Tier | Turns | Intended use |
 |---|---|---|
-| LongHaul-100 | 100 | Smoke tier; CI-friendly; every agent should attempt this |
-| LongHaul-300 | 300 | First tier where naive full-replay begins to hurt |
-| LongHaul-500 | 500 | Main tier; multiple compaction cycles for legacy agents |
-| LongHaul-1K | 1,000 | Flagship tier; the forgetting curve fully develops |
+| LongHaul-100 | 100 workload turns + tail evaluation | Smoke / concession tier; legacy ties are acceptable |
+| LongHaul-300 | 300 workload turns + tail evaluation | First headline tier; multiple compaction cycles on dense payloads |
+| LongHaul-500 | 500 workload turns + tail evaluation | Main headline tier; forgetting curve should separate architectures |
+| LongHaul-1K | 1,000 workload turns + tail evaluation | Stress / marathon tier; seed count may be limited for cost |
 
-A 10K tier is explicitly out of scope for v1 — it is the next mountain after 1K is conquered, and the entry cost would exclude most participants today.
+Dense v0.4 uses a single official density across tiers. LongHaul-1K is retained, but it is classified as a stress tier rather than the routine headline because subscription/API budgets can dominate the measurement at that length. A 10K tier is explicitly out of scope for v1.
 
 > Naming note: the abbreviation "LHB" is never used (collision with LH-Bench, arXiv 2603.22744). Always the full name.
 
@@ -62,19 +62,22 @@ A 10K tier is explicitly out of scope for v1 — it is the next mountain after 1
 - **Coined tokens.** Entities (people, projects, artifacts, quantities) are procedurally coined non-dictionary tokens. This is the structural safety pin against both pretraining leakage and pattern-learning shortcuts: no strategy other than actually remembering the conversation can produce a planted token.
 - **Event timeline = answer key.** The generator emits (a) the turn-by-turn conversation script and (b) a machine-readable timeline of every planted fact, every mutation, and every probe with its expected answer. Scoring is a deterministic diff against this key.
 - **Traps.** The generator plants *near-miss* combinations — entities that exist but were never related, attributes never assigned. The correct answer is "no record." This is the abstention axis.
+- **Density profiles.** `lean` remains the v0.3 control/calibration profile. `dense` is the v0.4 headline profile: every workload turn contains a deterministic document (server log, meeting notes, inventory table, or spec delta) with lognormal volume, median 6k tokens, clamp 1k-20k tokens, target average about 8k tokens/turn. The same density applies to all tiers.
+- **Low-chroma plants.** In dense runs, facts and updates are embedded as ordinary document rows or meeting-note clauses. The generator/validator forbid explicit salience markers such as `IMPORTANT`; planted answer values must be unique in the script.
 - **v1 = template mode.** Turns are rendered from templates. LLM paraphrase mode (naturalistic rewording of the same timeline) is deferred to a later version because it requires a verification pass to guarantee the paraphrase didn't alter the answer key. Paraphrase mode will be opt-in and separately labeled when it lands.
 - **Seed uniformity.** Difficulty must be statistically homogeneous across seeds (planted-fact counts, mutation rates, probe distance distributions, trap density). The generator ships with a parameter-statistics validator; official seed sets must pass it. *(Open question §12.1: exact tolerance bands.)*
 
 Lineage: the generator extends a 10K-run conversation generator already used in production evaluations; v1 productizes that machinery with the answer-key and probe layers described here.
 
-## 6. Probe design: forgetting curve + graduation exam
+## 6. Probe design: dense tail evaluation + diagnostics
 
 The core instrument is **recall at distance**.
 
-1. **Plant phase.** Facts are planted primarily in the early-to-middle span of the run.
-2. **Distance probes.** Each planted fact is probed at controlled distances (e.g. bands around turns 50 / 150 / 400 / 800 for the 1K tier). Plotting accuracy against distance yields the agent's **forgetting curve**.
-3. **Graduation exam.** The final ~10% of turns is a comprehensive recall exam over the entire run — planted facts, latest values after mutations, cross-project attribution, and trap questions. This is the summative score; the distance probes are the diagnostic curve.
-4. **Cost curve.** The per-turn token ledger is plotted alongside the forgetting curve. The pair of curves — recall vs. distance and cumulative tokens vs. turn — is the benchmark's signature artifact.
+1. **Workload phase.** Facts and updates are buried during the workload turns. Dense turns are ordinary-looking documents; no probe appears during the headline workload.
+2. **Tail evaluation.** After the workload ends, the harness delivers one scored interrogation block. It probes planted facts oldest-first and then trap questions. This avoids observer-effect reinforcement during the measured memory interval.
+3. **Bands by burial depth.** Dense `long/mid/short` bands are assigned by burial-depth rank in the tail evaluation, not by the absolute turn gap after the tail block has added its own turns. The band recall table is the primary recall result.
+4. **Online probes are diagnostic only.** Lean v0.3-style online probes remain useful for calibration and reinforced-recall analysis, but dense headline scoring uses tail evaluation.
+5. **Cost curve.** The per-turn token ledger is plotted alongside recall bands and compaction events.
 
 **Working hypothesis** (to be tested, not assumed): agents that rely on context-window compaction show *staircase* drops in the forgetting curve at each compaction event; agents with structured external memory degrade smoothly. Either way, the curve makes the memory architecture visible.
 
@@ -90,16 +93,17 @@ This simultaneously guarantees difficulty fairness across seeds and removes the 
 ## 7. Scoring
 
 - **Deterministic judging via the ANSWER protocol.** Because the benchmark authors every question, each scored turn instructs the agent to end with `ANSWER: <value>` (or `ANSWER: NO RECORD`). Extraction, the normalization pipeline, fallback whole-response scanning (safe because coined tokens are run-unique), and per-type judging rules are fixed in **`spec/SCORING.md` (normative)**. Protocol adherence is reported as a separate `format_compliance` diagnostic, so parsing leniency never silently inflates accuracy.
-- **Primary leaderboard: two axes.** Graduation-exam accuracy (%) × cumulative input tokens. Reported jointly; no single-number collapse in the headline. (A composite may be defined later, but the two-axis view is canonical.)
-- **Diagnostic scores:** recall@distance curve, state-update accuracy (latest-value rate), abstention precision/recall on traps, cross-project leak rate, consistency violations.
+- **Primary leaderboard: two axes.** Dense tail band recall (%) × cumulative input tokens. Band-level `long/mid/short` recall is primary; weighted overall is secondary and never replaces the band table.
+- **Control and diagnostic scores:** lean graduation accuracy, reinforced/online recall curves, state-update accuracy (latest-value rate), abstention precision/recall on traps, cross-project leak rate, consistency violations, and compaction correlation.
 - **Abstention scoring:** trap questions score positively for "no record" answers and negatively for confabulated specifics. Refusing to answer *planted* facts is not a free pass — it counts as a miss. The two failure modes are reported separately.
-- **DNF is a result.** If an agent crashes, wedges, or refuses to continue before the graduation exam, the run is recorded as DNF with the turn number reached. Legacy agents that silently auto-compact and keep going are *not* DNF — they simply score what they score. "Quiet forgetting" is a measured outcome, not an error.
+- **DNF is a result.** If an agent crashes, wedges, or refuses to continue before the tail evaluation completes, the run is recorded as DNF with the turn number reached. Legacy agents that silently auto-compact and keep going are *not* DNF — they simply score what they score. "Quiet forgetting" is a measured outcome, not an error.
 
 ## 8. Cost measurement: three layers
 
 1. **Token ledger (canonical).** Per-turn input/output token counts. Every count is recorded from **three provenance layers** (`spec/schemas/ledger.schema.json`): ①`provider` — usage reported by the model provider (highest trust), ②`harness_estimate` — harness-side tokenizer over delivered prompt/captured response (always computable, cross-check), ③`agent_submitted` — the agent's self-reported ledger (supplementary evidence only). Headline numbers come from `provider` when available, else `harness_estimate` with the entry flagged "estimated"; `agent_submitted` alone never backs a leaderboard row. Cross-layer discrepancy >10% on cumulative totals flags the run for review before publication.
 2. **Dollar conversion (appendix).** Tokens × public API list prices, as a reference appendix only. Prices drift; tokens don't.
 3. **Subscription meter (auxiliary receipt).** For subscription-billed agents (where marginal API price is opaque), usage-gauge captures at turn 0, **every 100 turns**, and the final turn are emitted as a machine-readable artifact — `gauge.jsonl` (`spec/schemas/gauge.schema.json`), each checkpoint carrying a verbatim `raw_capture` so it is auditable. Consecutive checkpoints yield **usage consumed per 100-turn block**, the practical answer to "what does this agent cost me per stretch of conversation" on a subscription plan. Mandatory for subscription-billed runs; evidence, not a scored quantity.
+4. **Compaction inference.** `compaction_inferred` is emitted only when three signals agree: harness expected input growth collapses relative to provider context growth, provider context plateaus, and wall-clock latency spikes. Adapter-native compaction markers remain `compaction_observed`.
 
 ## 9. Run contract
 
@@ -126,10 +130,11 @@ Safety pin under all three: no amount of pattern learning can fabricate a coined
 Launch requires **3+ honest baselines** published with full run contracts and ledgers:
 
 1. **Claude Code** (frontier model, default config) — the mainstream agent baseline.
-2. **Codex CLI** (frontier model, default config) — second independent agent baseline.
+2. **Codex CLI** (GPT-5.5 subscription target) — second independent agent baseline. v0.4 official runs set `model_auto_compact_token_limit=218000`, a pro-baseline intervention equal to 80% of the measured 272k input ceiling and disclosed in the contract. The default headless behavior is context-window death and is documented as the less generous baseline.
 3. **Bare-LLM full replay** — the control arm: no agent, entire history resent every turn. Establishes the "no memory strategy" reference point for both accuracy and cost, and demonstrates why the naive approach dies with scale.
+4. **JARVIS Code** (maintainer entry, GPT-5.5 subscription target) — driven by the external product runner documented in `spec/agents/jarvis-code.yaml`; provider token capture is accepted only when provenance is confirmed, otherwise the meter remains `agent_submitted`.
 
-**Candidate pool beyond launch:** the baseline set is deliberately extensible — a new agent joins by filling `spec/agents/_template.yaml` and passing a LongHaul-100 pilot. Early candidates on the maintainers' radar: **Hermes** and **OpenCode** (both already run frontier models under distinct scaffolds, which is exactly the same-model/different-architecture comparison this benchmark exists to expose). Their contracts are authored when their pilots are scheduled; no invocation details are published before they are verified.
+**Candidate pool beyond launch:** the baseline set is deliberately extensible — a new agent joins by filling `spec/agents/_template.yaml` and passing a LongHaul-100 pilot. **Hermes** and **OpenCode** have provisional contracts in `spec/agents/`, but they are excluded from the official GPT-5.5 matrix until launchability fishing verifies authentication, model selection, continuation semantics, and whether usage is cumulative or per-turn. If GPT-5.5 cannot be launched, the agent is excluded with `target model not launchable`; no substitute model is used.
 
 The maintainers' own agent runs under identical rules and is reported alongside — including any axes where it loses — with maintainer status disclosed. Pilot runs precede official runs: each baseline's real behavior at context exhaustion (auto-compact, crash, refusal) is observed in a pilot before the scored run.
 
@@ -141,6 +146,16 @@ The maintainers' own agent runs under identical rules and is reported alongside 
 4. **Turn content domain:** v1 template world is project/office-flavored (tasks, decisions, artifacts, quantities). Additional domains (personal-companion, ops/incident) as future seed families?
 5. **Repo layout:** proposal — `longhaul-bench/spec` (this RFC + scoring spec), `longhaul-bench/generator`, `longhaul-bench/harness`, `longhaul-bench/results` (ledgers + evidence). Alternative: monorepo until v1 ships. *(Maintainer decision needed.)*
 6. **Statistical reporting:** minimum seeds per official entry (proposal: 3 held-out seeds, report mean ± range), and whether tiers below 1K are required or optional for a leaderboard row.
+
+### Resolutions (v0.4, 2026-07-06)
+
+- Dense-8k is the single official density. Lean remains a control/calibration profile.
+- Headline tiers are t100/t300/t500; t1000 is a stress tier.
+- Codex CLI official compaction limit is `218000`. `250000` is sensitivity-appendix only.
+- Plant count is calibrated before official publication: summary-capacity fishing, t100 ladder `50/100/200/300`, then t300 confirmation for the final 1-2 candidates.
+- Dense headline probes are tail evaluation, oldest planted facts first. Online probes are `reinforced` diagnostics and do not drive dense headline recall.
+- Band recall is primary; weighted overall is secondary.
+- Compaction inference requires the three-signal rule described in §8.
 
 ### Resolutions (v0.2, 2026-07-06)
 

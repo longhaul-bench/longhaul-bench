@@ -1,0 +1,27 @@
+# LongHaul-Bench drive contract: OpenCode (provisional)
+# Official matrix status: excluded until GPT-5.5 launchability fishing passes.
+
+name: opencode
+kind: provisional_cli
+model: "gpt-5.5 target; launchability not verified"
+version_capture: "opencode --version"
+
+drive:
+  start: "opencode run --model gpt-5.5 --json"
+  turn: "opencode run --continue --model gpt-5.5 --json"
+  response_capture: "pilot: TBD"
+  session_persistence: "pilot: TBD"
+  workdir: fresh directory per run
+
+ledger:
+  provider: "pilot: TBD; must determine whether usage is per-turn or cumulative"
+  harness_estimate: tokenizer over delivered prompt + captured response
+  agent_submitted: null
+
+gauge:
+  billing: subscription
+  capture: "pilot: TBD"
+
+launchability:
+  status: target_model_not_verified
+  rule: "Do not substitute another model; exclude with reason if GPT-5.5 cannot be launched."

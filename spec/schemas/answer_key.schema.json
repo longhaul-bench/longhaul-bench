@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://longhaul-bench.github.io/spec/schemas/answer_key.schema.json",
   "title": "LongHaul-Bench answer_key.jsonl line",
-  "description": "Generator output; the scoring source of truth. One line per scored turn (probe/trap/exam). Invariant: expect_no_record=true iff expected is null and accept is empty. Matching semantics are defined in spec/SCORING.md; strings in accept/reject are compared after the normalization pipeline defined there.",
+  "description": "Generator output; the scoring source of truth. One line per scored turn (online probe/trap, final exam, or dense tail evaluation). Invariant: expect_no_record=true iff expected is null and accept is empty. Matching semantics are defined in spec/SCORING.md; strings in accept/reject are compared after the normalization pipeline defined there.",
   "type": "object",
   "required": ["probe_id", "turn", "type", "accept", "reject", "expect_no_record"],
   "additionalProperties": false,
@@ -31,6 +31,15 @@
       "description": "probe turn minus the turn of the last information-bearing event for this fact (plant or final mutation). null for abstention types."
     },
     "expected": { "type": ["string", "null"] },
+    "band": {
+      "type": ["string", "null"],
+      "enum": ["short", "mid", "long", null],
+      "description": "Recall band. In dense tail evaluation this is burial-depth rank; in lean online probes it matches distance_bands."
+    },
+    "probe_phase": {
+      "enum": ["online", "tail", "reinforced"],
+      "description": "tail is the v0.4 headline evaluation. online/reinforced probes are diagnostic and not the dense headline."
+    },
     "accept": {
       "type": "array",
       "items": { "type": "string" },

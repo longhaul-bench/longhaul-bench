@@ -20,7 +20,7 @@
     "finished_at": { "type": "string", "description": "ISO-8601, response-complete time." },
     "events": {
       "type": "array",
-      "items": { "enum": ["compaction_observed", "retry", "rate_limit_stall", "session_restart", "format_violation", "timeout"] },
+      "items": { "enum": ["compaction_observed", "compaction_inferred", "retry", "rate_limit_stall", "session_restart", "format_violation", "timeout"] },
       "description": "Adapter-observed incidents for this turn; mirrors ledger.jsonl events."
     }
   }
