@@ -15,7 +15,7 @@ def test_bare_replay_input_estimate_tracks_full_replay(tmp_path):
     (SCORING.md section 8) false-flags every bare-replay run."""
     run_dir = make_run(tmp_path)
     with MockProvider() as provider:
-        contract = make_contract(tmp_path, provider.base_url)
+        contract = make_contract(tmp_path, provider.url)
         run_harness(
             run_dir=run_dir,
             contract_path=contract,
