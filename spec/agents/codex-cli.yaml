@@ -14,7 +14,7 @@ drive:
   workdir: fresh directory per run; agent-created files persist for the run
 
 ledger:
-  provider: 'turn.completed usage event: input_tokens (incl. cached_input_tokens), output_tokens (reasoning_output_tokens reported separately, not counted)'
+  provider: 'turn.completed usage is thread-cumulative (verified 0.142.5); adapter differences it into per-turn tokens. input_tokens incl. cached; reasoning_output_tokens reported separately'
   harness_estimate: tokenizer over delivered prompt + captured response
   agent_submitted: null
 
@@ -24,10 +24,11 @@ gauge:
 
 context_exhaustion:
   expected: built-in compaction continues the session
-  observed: "pilot: TBD"
+  observed: "t100 pilot (2026-07-06): no compaction; per-request input peaked ~17.4k (11k baseline instructions + linear history growth)"
   compaction_detection: 'event type or item.type containing "compact" in the JSONL stream -> compaction_observed'
 
 notes:
   - Default config; no benchmark-specific AGENTS.md hints.
   - --skip-git-repo-check is required; codex exec refuses non-git untrusted workdirs when headless.
   - npm ships codex as a .cmd shim on Windows; the adapter spawns the PATH-resolved shim.
+  - after a harness --resume the first differenced turn overstates (adapter cumulative state resets); flagged for review, not silently corrected.

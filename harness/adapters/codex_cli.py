@@ -17,6 +17,8 @@ class CodexCliAdapter(GaugeCaptureMixin):
         self.workdir: Path | None = None
         self.gauge_command = contract.gauge_command
         self._exe: str | None = None
+        self._cum_input = 0
+        self._cum_output = 0
 
     def start(self, workdir: Path) -> None:
         self.workdir = workdir
@@ -62,7 +64,24 @@ class CodexCliAdapter(GaugeCaptureMixin):
             raise AdapterTimeout(f"codex turn {turn} timed out") from exc
         if completed.returncode != 0:
             raise AdapterError((completed.stderr or completed.stdout or "").strip())
-        return _parse_event_stream(completed.stdout)
+        return self._difference_usage(_parse_event_stream(completed.stdout))
+
+    def _difference_usage(self, result: TurnResult) -> TurnResult:
+        # codex turn.completed usage is thread-cumulative (verified live on
+        # 0.142.5: t1=11075, t2=22183 = t1 + one request); the ledger wants
+        # per-turn tokens, so difference against the previous cumulative.
+        # A value smaller than the previous one means a fresh thread.
+        if result.provider_input_tokens is not None:
+            cum = result.provider_input_tokens
+            prev = self._cum_input if cum >= self._cum_input else 0
+            result.provider_input_tokens = cum - prev
+            self._cum_input = cum
+        if result.provider_output_tokens is not None:
+            cum = result.provider_output_tokens
+            prev = self._cum_output if cum >= self._cum_output else 0
+            result.provider_output_tokens = cum - prev
+            self._cum_output = cum
+        return result
 
 
 def _parse_event_stream(stdout: str) -> TurnResult:

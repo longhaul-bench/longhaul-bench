@@ -131,3 +131,29 @@ def test_codex_send_turn_spawns_resolved_exe(monkeypatch, tmp_path: Path):
     assert captured["command"][0] == r"C:\fake\codex.cmd"
     assert "--skip-git-repo-check" in captured["command"]
     assert result.response_text == "ok"
+
+
+def test_codex_usage_differencing_thread_cumulative(monkeypatch, tmp_path: Path):
+    import subprocess
+
+    from harness.adapters.codex_cli import CodexCliAdapter
+    from harness.contracts import load_contract
+
+    adapter = CodexCliAdapter(load_contract(Path("spec/agents/codex-cli.yaml")), turn_timeout=5.0)
+    adapter.start(tmp_path / "wd")
+    monkeypatch.setattr("harness.adapters.codex_cli.shutil.which", lambda name: "codex")
+    # Verbatim cumulative usage from the 0.142.5 live smoke.
+    outputs = iter(
+        [
+            '{"type":"turn.completed","usage":{"input_tokens":11075,"output_tokens":6}}',
+            '{"type":"turn.completed","usage":{"input_tokens":22183,"output_tokens":18}}',
+        ]
+    )
+    monkeypatch.setattr(
+        "harness.adapters.codex_cli.subprocess.run",
+        lambda command, **kwargs: subprocess.CompletedProcess(command, 0, stdout=next(outputs), stderr=""),
+    )
+    first = adapter.send_turn(1, "a")
+    second = adapter.send_turn(2, "b")
+    assert (first.provider_input_tokens, first.provider_output_tokens) == (11075, 6)
+    assert (second.provider_input_tokens, second.provider_output_tokens) == (11108, 12)
