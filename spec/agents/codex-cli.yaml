@@ -1,0 +1,28 @@
+# LongHaul-Bench drive contract: Codex CLI (baseline #2)
+# pilot: TBD fields locked during LongHaul-100 pilot.
+
+name: codex-cli
+kind: headless_cli
+model: "pilot: TBD (frontier default at run date, recorded verbatim)"
+version_capture: "codex --version"
+
+drive:
+  start: 'codex exec "{prompt}" --json'
+  turn: 'codex exec resume --last "{prompt}" --json'   # resume chain = session persistence
+  response_capture: stdout JSON event stream, final assistant message
+  session_persistence: exec resume chain in a dedicated working directory
+  workdir: fresh directory per run; agent-created files persist for the run
+
+ledger:
+  provider: "pilot: TBD (token usage from JSON events if exposed; else CLI status capture)"
+  harness_estimate: tokenizer over delivered prompt + captured response
+  agent_submitted: null
+
+context_exhaustion:
+  expected: built-in compaction continues the session
+  observed: "pilot: TBD"
+  compaction_detection: "pilot: TBD"
+
+notes:
+  - Subscription gauge checkpoints at start/end + every 100 turns (cost layer 3).
+  - Default config; no benchmark-specific AGENTS.md hints.

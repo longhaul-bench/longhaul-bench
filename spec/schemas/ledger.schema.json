@@ -1,0 +1,47 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://longhaul-bench.github.io/spec/schemas/ledger.schema.json",
+  "title": "LongHaul-Bench ledger.jsonl line",
+  "description": "Harness output. One line per delivered turn. Every token quantity is recorded from three provenance layers so counts can be cross-checked; null means that layer is unavailable for this agent, never zero. Leaderboard uses `provider` when available, else `harness_estimate` (entry flagged 'estimated'). `agent_submitted` alone is never sufficient for a leaderboard row.",
+  "type": "object",
+  "required": ["turn", "input_tokens", "output_tokens"],
+  "additionalProperties": false,
+  "properties": {
+    "turn": { "type": "integer", "minimum": 1 },
+    "input_tokens": { "$ref": "#/$defs/count3" },
+    "output_tokens": { "$ref": "#/$defs/count3" },
+    "wall_ms": { "type": ["integer", "null"], "minimum": 0 },
+    "events": {
+      "type": "array",
+      "items": {
+        "enum": ["compaction_observed", "retry", "rate_limit_stall", "session_restart", "format_violation"]
+      },
+      "description": "Harness-observed incidents at this turn. compaction_observed is evidence for forgetting-curve staircase analysis; it is informational, not scored."
+    },
+    "notes": { "type": "string" }
+  },
+  "$defs": {
+    "count3": {
+      "type": "object",
+      "required": ["provider", "harness_estimate", "agent_submitted"],
+      "additionalProperties": false,
+      "properties": {
+        "provider": {
+          "type": ["integer", "null"],
+          "minimum": 0,
+          "description": "Usage as reported by the model provider (API usage fields, CLI status output). Highest trust."
+        },
+        "harness_estimate": {
+          "type": ["integer", "null"],
+          "minimum": 0,
+          "description": "Harness-side tokenizer estimate over the delivered prompt / captured response. Always computable; used for cross-check and as fallback."
+        },
+        "agent_submitted": {
+          "type": ["integer", "null"],
+          "minimum": 0,
+          "description": "Ledger self-reported by the participating agent. Supplementary evidence only."
+        }
+      }
+    }
+  }
+}

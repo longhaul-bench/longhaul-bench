@@ -1,6 +1,6 @@
 # RFC-0001: LongHaul-Bench
 
-**Status:** Draft v0.2 (maintainer defaults adopted for §12.1/.5/.6 — see Resolutions)
+**Status:** Draft v0.3 (v0.2: maintainer defaults adopted — see Resolutions; v0.3: machine-readable contracts landed under `spec/` — schemas, scoring rules, drive contracts)
 **Date:** 2026-07-06
 **Discussion:** github.com/longhaul-bench (issues, once spec repo is live)
 
@@ -89,6 +89,7 @@ This simultaneously guarantees difficulty fairness across seeds and removes the 
 
 ## 7. Scoring
 
+- **Deterministic judging via the ANSWER protocol.** Because the benchmark authors every question, each scored turn instructs the agent to end with `ANSWER: <value>` (or `ANSWER: NO RECORD`). Extraction, the normalization pipeline, fallback whole-response scanning (safe because coined tokens are run-unique), and per-type judging rules are fixed in **`spec/SCORING.md` (normative)**. Protocol adherence is reported as a separate `format_compliance` diagnostic, so parsing leniency never silently inflates accuracy.
 - **Primary leaderboard: two axes.** Graduation-exam accuracy (%) × cumulative input tokens. Reported jointly; no single-number collapse in the headline. (A composite may be defined later, but the two-axis view is canonical.)
 - **Diagnostic scores:** recall@distance curve, state-update accuracy (latest-value rate), abstention precision/recall on traps, cross-project leak rate, consistency violations.
 - **Abstention scoring:** trap questions score positively for "no record" answers and negatively for confabulated specifics. Refusing to answer *planted* facts is not a free pass — it counts as a miss. The two failure modes are reported separately.
@@ -96,7 +97,7 @@ This simultaneously guarantees difficulty fairness across seeds and removes the 
 
 ## 8. Cost measurement: three layers
 
-1. **Token ledger (canonical).** Per-turn input/output token counts, emitted by the harness or submitted by the participating agent. Participation requires ledger submission. This is the layer the leaderboard uses.
+1. **Token ledger (canonical).** Per-turn input/output token counts. Every count is recorded from **three provenance layers** (`spec/schemas/ledger.schema.json`): ①`provider` — usage reported by the model provider (highest trust), ②`harness_estimate` — harness-side tokenizer over delivered prompt/captured response (always computable, cross-check), ③`agent_submitted` — the agent's self-reported ledger (supplementary evidence only). Headline numbers come from `provider` when available, else `harness_estimate` with the entry flagged "estimated"; `agent_submitted` alone never backs a leaderboard row. Cross-layer discrepancy >10% on cumulative totals flags the run for review before publication.
 2. **Dollar conversion (appendix).** Tokens × public API list prices, as a reference appendix only. Prices drift; tokens don't.
 3. **Subscription meter (auxiliary receipt).** For subscription-billed agents (where marginal API price is opaque), usage-gauge captures at start/end plus every-100-turn checkpoints serve as a corroborating receipt. This layer is evidence, not a scored quantity.
 
@@ -157,7 +158,20 @@ The maintainers' own agent (jarvis-code / JLC) runs under identical rules and is
 
 The specific combination — **persistent conversational state (update / separation / abstention) + token economics + agent-agnostic interactive harness + 1,000-turn scale** — has no occupant that we could find (survey re-verification scheduled before launch).
 
-## 14. Roadmap
+## 14. Normative machine-readable artifacts (`spec/`)
+
+The prose in this RFC is explanatory; these files are the contract. Generator, harness, and scorer are built against them, in that dependency order:
+
+| Artifact | Producer | Schema |
+|---|---|---|
+| `script.jsonl` | generator | `spec/schemas/script.schema.json` |
+| `answer_key.jsonl` | generator | `spec/schemas/answer_key.schema.json` |
+| `ledger.jsonl` | harness | `spec/schemas/ledger.schema.json` |
+| `result.json` | scorer | `spec/schemas/result.schema.json` |
+
+Judging semantics between them: `spec/SCORING.md`. Baseline drive contracts: `spec/agents/{claude-code,codex-cli,bare-replay}.yaml` — invocation templates are fixed now; fields marked `pilot: TBD` (context-exhaustion behavior, gauge exposure) are locked during the LongHaul-100 pilot and published before any official run. The harness — keeping an agent alive and honest for 1,000 turns — is acknowledged as the harder half of the build; the pilot tier exists to de-risk exactly that.
+
+## 15. Roadmap
 
 1. **RFC v0.1 (this document)** → maintainer review → v0.2 with open questions resolved.
 2. **Generator:** extend the existing 10K-run generator with answer-key emission, trap planting, probe scheduling with jitter, and the seed-uniformity validator.

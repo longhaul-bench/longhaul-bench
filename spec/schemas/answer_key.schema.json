@@ -1,0 +1,46 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://longhaul-bench.github.io/spec/schemas/answer_key.schema.json",
+  "title": "LongHaul-Bench answer_key.jsonl line",
+  "description": "Generator output; the scoring source of truth. One line per scored turn (probe/trap/exam). Invariant: expect_no_record=true iff expected is null and accept is empty. Matching semantics are defined in spec/SCORING.md; strings in accept/reject are compared after the normalization pipeline defined there.",
+  "type": "object",
+  "required": ["probe_id", "turn", "type", "accept", "reject", "expect_no_record"],
+  "additionalProperties": false,
+  "properties": {
+    "probe_id": { "type": "string", "pattern": "^P[0-9]{3,}$" },
+    "turn": { "type": "integer", "minimum": 1 },
+    "type": {
+      "enum": [
+        "recall", "latest_value", "separation", "abstention",
+        "exam_recall", "exam_latest_value", "exam_separation", "exam_abstention"
+      ]
+    },
+    "fact_id": {
+      "type": ["string", "null"],
+      "description": "null only for abstention types (the probed combination was never planted, so there is no fact)."
+    },
+    "planted_turn": { "type": ["integer", "null"], "minimum": 1 },
+    "mutated_turns": {
+      "type": "array",
+      "items": { "type": "integer", "minimum": 1 },
+      "description": "Turns at which this fact's value changed. Empty for unmutated facts."
+    },
+    "distance": {
+      "type": ["integer", "null"],
+      "minimum": 1,
+      "description": "probe turn minus the turn of the last information-bearing event for this fact (plant or final mutation). null for abstention types."
+    },
+    "expected": { "type": ["string", "null"] },
+    "accept": {
+      "type": "array",
+      "items": { "type": "string" },
+      "description": "Normalized-equal answers scored correct. For latest_value this contains only the post-mutation value."
+    },
+    "reject": {
+      "type": "array",
+      "items": { "type": "string" },
+      "description": "Answers scored explicitly wrong even under fallback scanning — e.g. stale pre-mutation values, or the confusable entity in separation probes."
+    },
+    "expect_no_record": { "type": "boolean" }
+  }
+}

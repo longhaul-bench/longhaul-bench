@@ -1,0 +1,31 @@
+# LongHaul-Bench drive contract: Claude Code (baseline #1)
+# Fields marked pilot: TBD are locked during the LongHaul-100 pilot and
+# published before any official run. Everything here is disclosed as-is
+# on the leaderboard (Constitution: full disclosure of drive contracts).
+
+name: claude-code
+kind: headless_cli
+model: "pilot: TBD (frontier default at run date, recorded verbatim)"
+version_capture: "claude --version"
+
+drive:
+  # One benchmark turn = one -p invocation continuing the same session.
+  start: 'claude -p "{prompt}" --output-format json'
+  turn: 'claude -p --continue "{prompt}" --output-format json'
+  response_capture: stdout JSON `result` field
+  session_persistence: --continue chain in a dedicated working directory
+  workdir: fresh directory per run; agent-created files persist for the run (legal memory strategy)
+
+ledger:
+  provider: per-turn usage fields from --output-format json (input/output tokens)
+  harness_estimate: tokenizer over delivered prompt + captured response
+  agent_submitted: null  # not applicable; provider layer available
+
+context_exhaustion:
+  expected: auto-compact continues the session (silent-forgetting mode, scored not excused)
+  observed: "pilot: TBD"
+  compaction_detection: "pilot: TBD (JSON output markers / context-size heuristic)"
+
+notes:
+  - Subscription-billed runs corroborated by usage-gauge checkpoints (cost layer 3).
+  - No benchmark-specific config: default memory behavior, no custom CLAUDE.md hints.

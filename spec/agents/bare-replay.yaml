@@ -1,0 +1,28 @@
+# LongHaul-Bench drive contract: bare-LLM full replay (control arm)
+# Not an agent: the harness itself calls the model API, resending the entire
+# conversation history every turn. Establishes the "no memory strategy"
+# reference point for both accuracy and cost.
+
+name: bare-replay
+kind: api_direct
+model: "same model as the agent baselines it is controlled against, recorded verbatim"
+
+drive:
+  turn: chat-completions style call with messages = full history + new user turn
+  response_capture: API response message content
+  session_persistence: none (history array is the only state)
+  truncation_policy: none — when the request exceeds the context window, the run
+    ends as DNF at that turn (that failure *is* the datapoint)
+
+ledger:
+  provider: API usage fields (exact, every turn)
+  harness_estimate: tokenizer over request/response (cross-check)
+  agent_submitted: null
+
+context_exhaustion:
+  expected: hard DNF at context-window overflow
+  observed: recorded per run
+
+notes:
+  - This arm demonstrates why naive replay dies with scale; its cost curve is
+    the quadratic reference line on every leaderboard chart.

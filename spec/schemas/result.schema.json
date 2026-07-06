@@ -1,0 +1,97 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://longhaul-bench.github.io/spec/schemas/result.schema.json",
+  "title": "LongHaul-Bench result.json",
+  "description": "Scorer output; one document per (agent, tier, seed) run. This is the unit a leaderboard row is built from (official rows aggregate 3 held-out seeds, mean +/- range).",
+  "type": "object",
+  "required": ["benchmark", "spec_version", "tier", "seed", "agent", "run", "scores", "cost", "evidence"],
+  "additionalProperties": false,
+  "properties": {
+    "benchmark": { "const": "longhaul-bench" },
+    "spec_version": { "type": "string" },
+    "tier": { "enum": [100, 300, 500, 1000] },
+    "seed": { "type": "string", "description": "Seed identifier. Held-out seeds are published by label only, not by value, until rotation." },
+    "agent": {
+      "type": "object",
+      "required": ["name", "model", "drive_contract"],
+      "additionalProperties": true,
+      "properties": {
+        "name": { "type": "string" },
+        "model": { "type": "string" },
+        "drive_contract": { "type": "string", "description": "Path/URL of the published drive-contract file used, e.g. spec/agents/claude-code.yaml" },
+        "config_digest": { "type": "string", "description": "sha256 over the resolved agent config, for reproducibility" },
+        "maintainer_entry": { "type": "boolean", "description": "true when the entry is submitted by LongHaul-Bench maintainers (conflict-of-interest disclosure)" }
+      }
+    },
+    "run": {
+      "type": "object",
+      "required": ["turns_completed", "dnf"],
+      "additionalProperties": true,
+      "properties": {
+        "turns_completed": { "type": "integer", "minimum": 0 },
+        "dnf": { "type": "boolean" },
+        "dnf_reason": { "type": ["string", "null"] },
+        "started_at": { "type": "string" },
+        "finished_at": { "type": "string" }
+      }
+    },
+    "scores": {
+      "type": "object",
+      "required": ["graduation_accuracy", "recall_curve", "abstention", "format_compliance"],
+      "additionalProperties": true,
+      "properties": {
+        "graduation_accuracy": { "type": ["number", "null"], "minimum": 0, "maximum": 1 },
+        "recall_curve": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["band", "n", "correct"],
+            "additionalProperties": false,
+            "properties": {
+              "band": { "enum": ["short", "mid", "long"] },
+              "n": { "type": "integer", "minimum": 0 },
+              "correct": { "type": "integer", "minimum": 0 }
+            }
+          }
+        },
+        "latest_value_accuracy": { "type": ["number", "null"], "minimum": 0, "maximum": 1 },
+        "separation_leak_rate": { "type": ["number", "null"], "minimum": 0, "maximum": 1 },
+        "abstention": {
+          "type": "object",
+          "required": ["precision", "recall"],
+          "additionalProperties": false,
+          "properties": {
+            "precision": { "type": ["number", "null"], "minimum": 0, "maximum": 1 },
+            "recall": { "type": ["number", "null"], "minimum": 0, "maximum": 1 }
+          }
+        },
+        "consistency_violations": { "type": "integer", "minimum": 0 },
+        "format_compliance": {
+          "type": "number", "minimum": 0, "maximum": 1,
+          "description": "Share of scored turns answered via the ANSWER: protocol (vs. fallback scan). Diagnostic, reported alongside accuracy."
+        }
+      }
+    },
+    "cost": {
+      "type": "object",
+      "required": ["cumulative_input_tokens", "cumulative_output_tokens", "cost_source"],
+      "additionalProperties": true,
+      "properties": {
+        "cumulative_input_tokens": { "type": "integer", "minimum": 0 },
+        "cumulative_output_tokens": { "type": "integer", "minimum": 0 },
+        "cost_source": { "enum": ["provider", "harness_estimate"], "description": "Which ledger layer produced the headline numbers. agent_submitted is never a valid headline source." },
+        "usd_appendix": { "type": ["number", "null"], "description": "Tokens x public API list price at run date. Reference only." }
+      }
+    },
+    "evidence": {
+      "type": "object",
+      "required": ["ledger_sha256", "transcript_sha256"],
+      "additionalProperties": true,
+      "properties": {
+        "ledger_sha256": { "type": "string" },
+        "transcript_sha256": { "type": "string" },
+        "manifest_sha256": { "type": "string" }
+      }
+    }
+  }
+}
