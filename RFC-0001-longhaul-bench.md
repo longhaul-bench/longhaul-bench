@@ -99,7 +99,7 @@ This simultaneously guarantees difficulty fairness across seeds and removes the 
 
 1. **Token ledger (canonical).** Per-turn input/output token counts. Every count is recorded from **three provenance layers** (`spec/schemas/ledger.schema.json`): ①`provider` — usage reported by the model provider (highest trust), ②`harness_estimate` — harness-side tokenizer over delivered prompt/captured response (always computable, cross-check), ③`agent_submitted` — the agent's self-reported ledger (supplementary evidence only). Headline numbers come from `provider` when available, else `harness_estimate` with the entry flagged "estimated"; `agent_submitted` alone never backs a leaderboard row. Cross-layer discrepancy >10% on cumulative totals flags the run for review before publication.
 2. **Dollar conversion (appendix).** Tokens × public API list prices, as a reference appendix only. Prices drift; tokens don't.
-3. **Subscription meter (auxiliary receipt).** For subscription-billed agents (where marginal API price is opaque), usage-gauge captures at start/end plus every-100-turn checkpoints serve as a corroborating receipt. This layer is evidence, not a scored quantity.
+3. **Subscription meter (auxiliary receipt).** For subscription-billed agents (where marginal API price is opaque), usage-gauge captures at turn 0, **every 100 turns**, and the final turn are emitted as a machine-readable artifact — `gauge.jsonl` (`spec/schemas/gauge.schema.json`), each checkpoint carrying a verbatim `raw_capture` so it is auditable. Consecutive checkpoints yield **usage consumed per 100-turn block**, the practical answer to "what does this agent cost me per stretch of conversation" on a subscription plan. Mandatory for subscription-billed runs; evidence, not a scored quantity.
 
 ## 9. Run contract
 
@@ -128,6 +128,8 @@ Launch requires **3+ honest baselines** published with full run contracts and le
 1. **Claude Code** (frontier model, default config) — the mainstream agent baseline.
 2. **Codex CLI** (frontier model, default config) — second independent agent baseline.
 3. **Bare-LLM full replay** — the control arm: no agent, entire history resent every turn. Establishes the "no memory strategy" reference point for both accuracy and cost, and demonstrates why the naive approach dies with scale.
+
+**Candidate pool beyond launch:** the baseline set is deliberately extensible — a new agent joins by filling `spec/agents/_template.yaml` and passing a LongHaul-100 pilot. Early candidates on the maintainers' radar: **Hermes** and **OpenCode** (both already run frontier models under distinct scaffolds, which is exactly the same-model/different-architecture comparison this benchmark exists to expose). Their contracts are authored when their pilots are scheduled; no invocation details are published before they are verified.
 
 The maintainers' own agent (jarvis-code / JLC) runs under identical rules and is reported alongside — including any axes where it loses — with maintainer status disclosed. Pilot runs precede official runs: each baseline's real behavior at context exhaustion (auto-compact, crash, refusal) is observed in a pilot before the scored run.
 
@@ -167,6 +169,7 @@ The prose in this RFC is explanatory; these files are the contract. Generator, h
 | `script.jsonl` | generator | `spec/schemas/script.schema.json` |
 | `answer_key.jsonl` | generator | `spec/schemas/answer_key.schema.json` |
 | `ledger.jsonl` | harness | `spec/schemas/ledger.schema.json` |
+| `gauge.jsonl` | harness (subscription-billed runs) | `spec/schemas/gauge.schema.json` |
 | `result.json` | scorer | `spec/schemas/result.schema.json` |
 
 Judging semantics between them: `spec/SCORING.md`. Baseline drive contracts: `spec/agents/{claude-code,codex-cli,bare-replay}.yaml` — invocation templates are fixed now; fields marked `pilot: TBD` (context-exhaustion behavior, gauge exposure) are locked during the LongHaul-100 pilot and published before any official run. The harness — keeping an agent alive and honest for 1,000 turns — is acknowledged as the harder half of the build; the pilot tier exists to de-risk exactly that.

@@ -1,0 +1,30 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://longhaul-bench.github.io/spec/schemas/gauge.schema.json",
+  "title": "LongHaul-Bench gauge.jsonl line",
+  "description": "Harness output; cost layer 3 (subscription usage meter). One line per checkpoint: turn 0 (before the first delivered turn), every 100 turns, and the final turn. Purpose: for subscription-billed agents whose marginal API price is opaque, consecutive checkpoints yield usage-consumed-per-100-turn deltas as a corroborating receipt. Evidence, never a scored quantity. Mandatory for subscription-billed runs; omitted for API-billed runs (provider ledger layer suffices there).",
+  "type": "object",
+  "required": ["turn", "captured_at", "source", "raw_capture"],
+  "additionalProperties": false,
+  "properties": {
+    "turn": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "0 = pre-run baseline; then 100, 200, ... and the final completed turn."
+    },
+    "captured_at": { "type": "string", "description": "ISO-8601 timestamp of capture." },
+    "source": {
+      "enum": ["cli_status", "web_dashboard", "api_quota_endpoint", "rate_limit_headers", "other"],
+      "description": "Where the meter reading came from. cli_status = e.g. a /status command capture; rate_limit_headers = provider response headers logged by the harness."
+    },
+    "raw_capture": {
+      "type": "string",
+      "description": "Verbatim captured text, or a relative path to a screenshot/log file inside the run's evidence bundle. Required so the reading is auditable, not just asserted."
+    },
+    "parsed": {
+      "type": "object",
+      "description": "Optional normalized reading; provider-specific keys allowed (e.g. percent_used, requests_used, window_resets_at). Free-form because meters differ across providers.",
+      "additionalProperties": true
+    }
+  }
+}

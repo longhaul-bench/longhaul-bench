@@ -90,7 +90,8 @@
       "properties": {
         "ledger_sha256": { "type": "string" },
         "transcript_sha256": { "type": "string" },
-        "manifest_sha256": { "type": "string" }
+        "manifest_sha256": { "type": "string" },
+        "gauge_sha256": { "type": ["string", "null"], "description": "sha256 of gauge.jsonl; required (non-null) for subscription-billed runs, null for API-billed runs." }
       }
     }
   }

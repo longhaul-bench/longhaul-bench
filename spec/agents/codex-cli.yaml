@@ -18,11 +18,14 @@ ledger:
   harness_estimate: tokenizer over delivered prompt + captured response
   agent_submitted: null
 
+gauge:
+  billing: subscription
+  capture: "pilot: TBD (CLI status / rate-limit fields at turn 0 / every 100 turns / final turn) -> gauge.jsonl"
+
 context_exhaustion:
   expected: built-in compaction continues the session
   observed: "pilot: TBD"
   compaction_detection: "pilot: TBD"
 
 notes:
-  - Subscription gauge checkpoints at start/end + every 100 turns (cost layer 3).
   - Default config; no benchmark-specific AGENTS.md hints.

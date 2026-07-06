@@ -1,0 +1,40 @@
+# LongHaul-Bench drive contract — TEMPLATE for onboarding a new agent.
+# Copy to spec/agents/<agent-name>.yaml, fill every field, and run the
+# LongHaul-100 pilot to lock any field marked pilot: TBD before official runs.
+# A published, complete contract is a hard requirement for a leaderboard row
+# (Constitution: full disclosure of drive contracts).
+#
+# Candidate pool (contracts authored when their pilot is scheduled):
+# hermes, opencode — see RFC §11.
+
+name: <agent-name>            # lowercase, no vendor marketing suffixes
+kind: <headless_cli | sdk | pty | api_direct>
+model: <model id actually used, recorded verbatim at run date>
+version_capture: <command that prints the agent version, e.g. "<agent> --version">
+
+drive:
+  start: '<command template for turn 1; {prompt} placeholder>'
+  turn: '<command template for turns 2..N on the SAME session; {prompt} placeholder>'
+  response_capture: <where the harness reads the reply: stdout json field / pty screen scrape / api body>
+  session_persistence: <mechanism: --continue flag / resume chain / pty kept alive / history array>
+  workdir: fresh directory per run; agent-created files persist for the run (legal memory strategy)
+
+ledger:
+  provider: <per-turn usage source, or null if the agent/provider exposes none>
+  harness_estimate: tokenizer over delivered prompt + captured response   # always on
+  agent_submitted: <path/format of the agent's self-reported ledger, or null>
+
+gauge:                        # cost layer 3 — mandatory when billing is subscription-based
+  billing: <api | subscription>
+  capture: <how the harness reads the usage meter at turn 0 / every 100 turns / final turn;
+            emitted as gauge.jsonl per spec/schemas/gauge.schema.json>
+
+context_exhaustion:
+  expected: <auto-compact | crash | refusal | hard DNF — best prior knowledge>
+  observed: "pilot: TBD"
+  compaction_detection: "pilot: TBD"
+
+notes:
+  - Default configuration only; no benchmark-specific memory hints (custom
+    instruction files tuned for LongHaul disqualify the run as a "default" entry
+    and must be labeled as a tuned variant instead).

@@ -21,11 +21,14 @@ ledger:
   harness_estimate: tokenizer over delivered prompt + captured response
   agent_submitted: null  # not applicable; provider layer available
 
+gauge:
+  billing: subscription
+  capture: "pilot: TBD (CLI usage/status output at turn 0 / every 100 turns / final turn) -> gauge.jsonl"
+
 context_exhaustion:
   expected: auto-compact continues the session (silent-forgetting mode, scored not excused)
   observed: "pilot: TBD"
   compaction_detection: "pilot: TBD (JSON output markers / context-size heuristic)"
 
 notes:
-  - Subscription-billed runs corroborated by usage-gauge checkpoints (cost layer 3).
   - No benchmark-specific config: default memory behavior, no custom CLAUDE.md hints.
